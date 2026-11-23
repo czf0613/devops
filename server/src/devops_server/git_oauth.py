@@ -38,6 +38,8 @@ CLIENTS = {
 TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{64}")
 FLOW_COOKIE = "devops_git_oauth_flow"
 GRANT_LIFETIME = timedelta(days=30)
+CLI_ACCESS_LIFETIME = timedelta(hours=1)
+GCM_RENEW_AFTER = timedelta(days=1)
 
 
 class OAuthError(Exception):
@@ -248,11 +250,19 @@ def decide(public_id: str, body: Decision, request: Request, actor: Authenticate
 
 def mint_token(db: Database, grant: GitOAuthGrant) -> dict:
     now = datetime.now(UTC)
+    # GCM caches the Git access token and only refreshes after Git rejects it, so
+    # the token must live as long as the grant. The CLI tracks expires_in itself
+    # and keeps using a short-lived API token.
+    expires_at = (
+        grant.expires_at
+        if grant.client_id == "devops-gcm"
+        else min(now + CLI_ACCESS_LIFETIME, grant.expires_at)
+    )
     token = GitOAuthToken(
         grant_id=grant.id,
         access_token=secrets.token_urlsafe(48),
         refresh_token=secrets.token_urlsafe(48),
-        expires_at=min(now + timedelta(hours=1), grant.expires_at),
+        expires_at=expires_at,
     )
     db.add(token)
     return {
@@ -599,6 +609,23 @@ def authenticate_git(request: Request, db: Database) -> GitOAuthGrant:
         raise HTTPException(401, "Git credentials expired or revoked", headers=challenge)
     if not request.app.state.settings.git_oauth_enabled or not user_active(db, grant.user_id):
         raise HTTPException(403, "Git access disabled")
+    if grant.client_id == "devops-gcm":
+        # GCM stores the access token and only refreshes after Git rejects it.
+        # Keep the Git credential valid for the whole grant and slide an active
+        # grant the same way a successful refresh does for the CLI. Throttle the
+        # write to once a day so every LFS request does not update the row.
+        renewed = False
+        if grant.expires_at <= now + GRANT_LIFETIME - GCM_RENEW_AFTER:
+            grant.expires_at = max(grant.expires_at, now + GRANT_LIFETIME)
+            renewed = True
+        if token.expires_at != grant.expires_at:
+            token.expires_at = grant.expires_at
+            renewed = True
+        if renewed:
+            # Commit here, before a potentially long LFS FileResponse: the
+            # Database dependency commits after the response and would otherwise
+            # hold the grant row lock for the whole transfer.
+            db.commit()
     return grant
 
 

@@ -18,11 +18,12 @@ const oauthConfigLines = [
   `git config --global credential.${origin}.oauthAuthorizeEndpoint /oauth/authorize`,
   `git config --global credential.${origin}.oauthTokenEndpoint /oauth/token`,
   `git config --global credential.${origin}.oauthRedirectUri http://127.0.0.1`,
-  `git config --global credential.${origin}.oauthScopes 'git:read git:write'`,
+  `git config --global credential.${origin}.oauthScopes "git:read git:write"`,
   `git config --global credential.${origin}.oauthDefaultUserName oauth2`,
   `git config --global credential.${origin}.oauthUseClientAuthHeader false`,
 ]
-const helperConfig = `git config --global credential.${origin}.helper manager`
+const helperReset = `git config --global --replace-all credential.${origin}.helper ""`
+const helperConfig = `git config --global --add credential.${origin}.helper manager`
 const cliExamples = [
   { label: '登录状态', command: 'devops auth status' },
   { label: '仓库列表', command: 'devops repo list' },
@@ -73,11 +74,27 @@ async function copy(value: string) {
       </div>
       <p class="muted">如果客户端弹出用户名 / 密码框，说明这些参数缺失或不完整；DevOps 没有可填的 Git 密码，取消后在终端重新执行一次即可。</p>
       <h3>命令行 Git（可选）</h3>
-      <p>终端里 clone / push 还需要 GCM 本身在 PATH 上。macOS 可执行 <code>brew install --cask git-credential-manager</code>，然后把本站 helper 指向 <code>manager</code>：</p>
-      <div class="command"><pre tabindex="0"><code>{{ helperConfig }}</code></pre><AppButton class="small" variant="secondary" aria-label="复制 Git helper 配置命令" @click="copy(helperConfig)">复制</AppButton></div>
-      <p class="muted">只有 GitHub Desktop 自带的 GCM 时，它不在终端 PATH 上；需要把 helper 指向该可执行文件，路径含空格时写成 <code>!"/Applications/GitHub Desktop.app/…/git-credential-manager"</code>。</p>
-      <p>已安装 DevOps CLI 时，也可以用 <code>{{ setup }}</code> 自动写入上面的 OAuth 参数；它会保留 Desktop 的 helper 设置。</p>
-      <p>DevOps 不使用网站密码作为 Git 密码。授权可在「账号安全 → Git / CLI 客户端授权」中撤销。</p>
+      <p>终端里 clone / push 还需要 GCM 本身可执行。先按系统确认 GCM：</p>
+      <ul class="guide-os">
+        <li><strong>Windows</strong>：Git for Windows 2.29+ 已自带 GCM，默认 helper 就是 <code>manager</code>。先运行 <code>git credential-manager --version</code> 确认；需要绝对路径时用 <code>where.exe git-credential-manager</code>（PowerShell / cmd）或 <code>command -v git-credential-manager</code>（Git Bash）。通常不需要另装。</li>
+        <li><strong>macOS</strong>：可执行 <code>brew install --cask git-credential-manager</code>；只有 GitHub Desktop 自带的 GCM 时，使用 <code>/Applications/GitHub Desktop.app/Contents/Resources/app/git/libexec/git-core/git-credential-manager</code>。</li>
+        <li><strong>Linux / WSL</strong>：用发行版包安装 GCM，确认 <code>git-credential-manager --version</code>。WSL 按 Linux 处理；要复用 Windows 的 GCM 需显式指向 <code>/mnt/c/...</code>，不能直接使用 Windows 的 <code>manager</code>。</li>
+      </ul>
+      <p>然后<strong>先清空</strong>本站已有的 helper，再把本站 helper 指向 GCM。下面两条在 PowerShell、cmd、Git Bash、macOS / Linux 终端中相同：</p>
+      <div class="command-list config-list">
+        <div class="command config-command">
+          <pre tabindex="0"><code>{{ helperReset }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制清空 Git helper 配置命令" @click="copy(helperReset)">复制</AppButton>
+        </div>
+        <div class="command config-command">
+          <pre tabindex="0"><code>{{ helperConfig }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制 Git helper 配置命令" @click="copy(helperConfig)">复制</AppButton>
+        </div>
+      </div>
+      <p class="muted">只添加 <code>manager</code> 不够：系统级 helper 可能先返回旧凭据（macOS 的 <code>osxkeychain</code>、旧版 Windows 的 <code>wincred</code> / <code>store</code>、Linux 的 <code>libsecret</code> 等），Git 拿到凭据后就不再询问 GCM。空值 <code>--replace-all</code> 会清掉本站继承的 helper，其他域名不受影响。</p>
+      <p class="muted">Windows 一般不需要找 Desktop 的 GCM：Git for Windows 自带的 <code>manager</code> 已足够。若确实只有 Desktop 自带 GCM，它在 <code>%LOCALAPPDATA%\GitHubDesktop\app-&lt;版本&gt;\resources\app\git\...</code>，路径随版本变化，可在该目录下查找 <code>git-credential-manager.exe</code>，不要照抄 macOS 的 <code>/Applications</code> 路径。Windows 可在「凭据管理器 → Windows 凭据」查看 <code>git:https://…</code> 条目；不要删除 <code>refresh_token</code> 条目，否则需要重新网页授权。macOS 若只有 Desktop 自带 GCM，上面的 <code>manager</code> 要换成该绝对路径，并保留 <code>!"…"</code> 的双引号。</p>
+      <p>已安装 DevOps CLI 时，也可以用 <code>{{ setup }}</code> 自动写入上面的 OAuth 参数；它会保留 Desktop 的 helper 设置。命令行 Git 使用 CLI 时，执行不带 <code>--desktop</code> 的 <code>devops auth setup-git --hostname {{ origin }}</code>，它会清空本站 helper 并写入 GCM。</p>
+      <p>DevOps 不使用网站密码作为 Git 密码。授权可在「账号安全 → Git / CLI 客户端授权」中撤销。GCM 会缓存 access token；本站让 Git 的 access token 与 30 天授权同寿命，并在 Git / LFS 操作时按天续期，超过 30 天未使用才需要重新网页授权。</p>
       <a href="https://github.com/desktop/desktop/blob/release-3.6.6/docs/integrations/gitlab.md" target="_blank" rel="noopener noreferrer">GitHub Desktop 官方 GCM 设置说明 ↗</a>
     </AppPanel>
     <AppPanel title="02 · 安装 DevOps CLI">
@@ -122,6 +139,8 @@ async function copy(value: string) {
 .guide-grid p, .guide-steps { line-height: 1.8; }
 .guide-steps { padding-left: 22px; }
 .guide-steps li { padding-bottom: 10px; }
+.guide-os { padding-left: 22px; line-height: 1.8; }
+.guide-os li { padding-bottom: 10px; }
 .guide-grid a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .guide-grid h3 { margin-top: 24px; }
 .guide-links { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }

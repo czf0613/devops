@@ -274,20 +274,60 @@ def test_revocation_owner_isolation_and_scope(git_system, oauth_clock):
     assert git_auth(client, tokens["access_token"]).status_code == 401
 
 
+def test_gcm_access_token_matches_grant_and_renews_on_active_use(git_system, oauth_clock):
+    client = git_system.owner_client
+    started = oauth_clock.current
+    tokens, _ = issue(client)
+    assert tokens["expires_in"] == 30 * 24 * 60 * 60
+    original = client.get("/api/me/git-authorizations").json()[0]
+    assert datetime.fromisoformat(original["expires_at"]) == started + timedelta(days=30)
+
+    # GCM caches the access token and does not refresh proactively. Any active
+    # Git use after the one-day write throttle must slide both the grant and the
+    # token instead of letting a still-used credential expire.
+    oauth_clock.current = started + timedelta(days=20)
+    assert git_auth(client, tokens["access_token"]).status_code == 204
+    slid = started + timedelta(days=50)
+    listed = client.get("/api/me/git-authorizations").json()[0]
+    assert datetime.fromisoformat(listed["expires_at"]) == slid
+    with Session(git_system.engine) as db:
+        assert db.scalar(select(GitOAuthToken.expires_at)) == slid
+
+    # The access token and grant keep the same lifetime after the slide.
+    oauth_clock.current = started + timedelta(days=49)
+    assert git_auth(client, tokens["access_token"]).status_code == 204
+    with Session(git_system.engine) as db:
+        assert db.scalar(select(GitOAuthToken.expires_at)) == started + timedelta(days=79)
+
+
+def test_gcm_legacy_short_access_token_is_aligned_with_grant(git_system, oauth_clock):
+    client = git_system.owner_client
+    started = oauth_clock.current
+    tokens, _ = issue(client)
+    with Session(git_system.engine) as db:
+        token = db.scalar(select(GitOAuthToken))
+        token.expires_at = started + timedelta(hours=1)
+        db.commit()
+
+    assert git_auth(client, tokens["access_token"]).status_code == 204
+    with Session(git_system.engine) as db:
+        assert db.scalar(select(GitOAuthToken.expires_at)) == started + timedelta(days=30)
+
+
 def test_refresh_extends_active_grant_from_current_time(git_system, oauth_clock):
     client = git_system.owner_client
     started = oauth_clock.current
     tokens, _ = issue(client)
     original = client.get("/api/me/git-authorizations").json()[0]
     assert datetime.fromisoformat(original["expires_at"]) == started + timedelta(days=30)
-    # Continue beyond the original deadline, renewing only when the client needs credentials.
+    # A refresh rotates the Git credential and renews the grant from the current
+    # time, even though GCM's access token otherwise lives as long as the grant.
     for days in (29, 58):
         oauth_clock.current = started + timedelta(days=days)
-        assert git_auth(client, tokens["access_token"]).status_code == 401
         renewed = refresh(client, tokens["refresh_token"])
         assert renewed.status_code == 200
         tokens = renewed.json()
-        assert tokens["expires_in"] == 3600
+        assert tokens["expires_in"] == 30 * 24 * 60 * 60
         assert git_auth(client, tokens["access_token"]).status_code == 204
         listed = client.get("/api/me/git-authorizations").json()[0]
         assert listed["id"] == original["id"]

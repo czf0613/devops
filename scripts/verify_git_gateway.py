@@ -694,7 +694,7 @@ def main():
             )
             assert status == 200
             renewed = json.loads(body)
-            assert renewed["expires_in"] == 3600
+            assert renewed["expires_in"] >= 30 * 24 * 60 * 60 - 5
             grants = json.loads(request("/api/me/git-authorizations")[2])
             assert len(grants) == 1 and grants[0]["id"] == grant_id
             assert (

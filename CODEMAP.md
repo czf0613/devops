@@ -142,7 +142,7 @@ server / website / CLI 分别由 `server/pyproject.toml`、`website/package.json
 
 1. 创建请求分配 Repository ID → `create_bare_repository` 独占创建 `<id>.git` → hash-object / mktree / commit-tree / update-ref 生成 main README 初始提交 → 元数据提交。
 2. 修改 / 成员 / 移交 / 生命周期先锁仓库并重查当前权限；角色描述不进入权限判断。
-3. GCM `/oauth/authorize` → DevOps 登录 → 授权确认 → loopback code → `/oauth/token` + PKCE。后续 refresh 在授权行锁内重新检查时效与撤销状态，成功后轮换凭据并续期至刷新后 30 天；失败不续期。
+3. GCM `/oauth/authorize` → DevOps 登录 → 授权确认 → loopback code → `/oauth/token` + PKCE。后续 refresh 在授权行锁内重新检查时效与撤销状态，成功后轮换凭据并续期至刷新后 30 天；GCM 的 Git / LFS 鉴权按天节流同步续期 access token 与授权，失败不续期。
 4. Git 请求到 Nginx；冻结原始方法 / URI → `auth_request` 内部鉴权 → 后端校验 Token、路径、仓库及访问等级。
 5. 成功返回可信数字 ID → CGI 映射 `<id>.git` 执行 Git。不要直接拿 URL 中的用户名或仓库名拼物理路径。
 6. 可信保护标志 → 镜像内 wrapper 固定 hooksPath → pre-receive 检查全部 refs，拒绝主分支写入 / 危险更新。只更新前端不能落实保护。

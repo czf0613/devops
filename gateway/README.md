@@ -191,6 +191,8 @@ sh gateway/configure-gcm.sh
 
 注意本机不要同时保留手动写的 `credential.https://devops.kevinc.ltd.provider` 之类残缺配置：只写 `provider = generic` 而没有 OAuth 端点时，GCM 会退化成用户名密码框。重跑脚本会补齐全部键。
 
+系统级 helper 不能只靠新增本站 helper 覆盖：macOS 常见 `osxkeychain`，旧版 Windows 可能是 `wincred` / `store`，Linux 可能是 `libsecret`。Git 拿到系统 helper 的旧凭据后就不再询问 GCM；`configure-gcm.sh` 和 `devops auth setup-git` 都先写空值重置本站 helper，再添加 GCM；手工配置时也必须先执行 `git config --global --replace-all credential.<origin>.helper ""`。Windows 的 Git for Windows 2.29+ 自带 GCM，默认 helper 为 `manager`，用 `git credential-manager --version` 确认，路径用 `where.exe`（PowerShell / cmd）或 `command -v`（Git Bash）查找；GitHub Desktop 自带的 GCM 在 `%LOCALAPPDATA%\GitHubDesktop\app-<版本>\resources\app\git\...`，路径随版本变化，不要写死；WSL 需显式指向 `/mnt/c/...`，不能直接使用 Windows 的 `manager`。GCM 不会主动刷新缓存的 access token，服务端因此让 Git token 与 30 天授权同寿命并在 Git / LFS 鉴权时续期；CLI 的 API token 仍为 1 小时。
+
 随后执行 `git clone`，地址从仓库详情页复制。
 
 两种客户端均通过 GCM 打开 DevOps 页面，登录并点击“允许访问”，回调本机动态端口后继续 clone。已有 DevOps 登录可直接确认。新仓库的 main 已包含 README 初始提交，clone 后即可查看；历史空仓库仍可能显示 empty repository 提示。之后按仓库保护规则提交和推送。
@@ -296,8 +298,8 @@ git add .gitattributes
 
 - 固定 public client `devops-gcm`，无需 client secret，PKCE 仅允许 S256，scope 为 `git:read git:write`。
 - callback 仅允许 `http://127.0.0.1:<动态端口>/`，换码时必须完全一致；待授权请求 10 分钟，一次性授权码 60 秒，state 原样返回。
-- access/refresh token 使用 48 随机字节的 Base64url（64 字符），按现有策略保存原始值，主键均为 BIGINT 自增长。access 最多 1 小时，新授权有效期 30 天。
-- refresh 每次轮换，旧 access 随之失效；旧 refresh 重放撤销整条授权。每次成功刷新将授权到期时间设为本次刷新时间加 30 天，活跃客户端可持续续期；连续 30 天未刷新、到期或撤销后需重新授权。过期或撤销的授权不能通过刷新恢复，失败刷新不延长期限。GCM 在 Git 需要凭据时使用保存的 refresh token 换取新凭据，失败后进入交互授权；服务端不后台定时续签。已有有效授权下次刷新即可续期，无需重新授权。撤销记录从个人列表隐藏，数据库仍保留历史。GCM 自行保存凭据，不要求用户创建或复制 PAT。
+- access/refresh token 使用 48 随机字节的 Base64url（64 字符），按现有策略保存原始值，主键均为 BIGINT 自增长。`devops-gcm` 的 Git access token 与授权同寿命（30 天）；CLI 的 API access token 最多 1 小时。新授权有效期 30 天。
+- refresh 每次轮换，旧 access 随之失效；旧 refresh 重放撤销整条授权。每次成功刷新将授权到期时间设为本次刷新时间加 30 天；GCM 不会主动刷新缓存的 access token，因此 Git / LFS 鉴权会按天节流把授权和 access token 一起续至 30 天。活跃客户端可以持续使用；连续 30 天没有成功刷新或 Git / LFS 鉴权、到期或撤销后需重新授权。过期或撤销的授权不能通过刷新恢复，失败刷新不延长期限。GCM 在凭据被擦除或需要重新授权时使用保存的 refresh token 换取新凭据，失败后进入交互授权；服务端不后台定时续签。已有有效授权下次刷新或 Git / LFS 鉴权即可续期，无需重新授权。撤销记录从个人列表隐藏，数据库仍保留历史。GCM 自行保存凭据，不要求用户创建或复制 PAT。
 - Git 使用 Basic `oauth2:<access_token>`，身份来自 token，不使用 DevOps 密码或 Cookie 回退。退出网页登录不会退出 Git，可在「账号安全」撤销 Git 授权。
 - 每次请求检查当前账号状态、token/scope、拥有者或仓库成员关系、路径和读写权限。只有仓库拥有者和读写成员可以 push；只读 OAuth scope 也会拒绝 push。移除成员、降低权限、停用用户或撤销授权会影响后续 Git 请求，不中断已获准的在途传输。
 - 无效凭据返回带 Basic challenge 的 401；有凭据但无权返回 403；依赖失败拒绝执行 Git。只允许四种 Smart HTTP 端点，拒绝静态对象、额外 query、伪造身份头和路径遍历。

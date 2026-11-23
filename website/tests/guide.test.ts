@@ -18,6 +18,10 @@ it('explains Registry token preparation and login with the current username and 
   expect(wrapper.get('a[href$="/res/devops-cli/9.8.7.tgz"]').text()).toBe('下载 CLI 9.8.7')
   expect(wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(['/security'])
   expect(wrapper.get('.registry-guide').findAll('h3').map(heading => heading.text())).toEqual(['1. 准备令牌', '2. Docker 登录'])
+  expect(wrapper.text()).toContain('Git for Windows')
+  expect(wrapper.text()).toContain('where.exe git-credential-manager')
+  expect(wrapper.text()).toContain('Windows 凭据')
+  expect(wrapper.text()).toContain('Linux / WSL')
   expect(wrapper.get('.registry-guide').findAll('.command')).toHaveLength(1)
   const host = window.location.host
   await wrapper.get('[aria-label="复制 Docker 登录命令"]').trigger('click'); await flushPromises()
@@ -45,13 +49,14 @@ it('copies each complete command separately without combining lines or adding li
     `git config --global credential.${origin}.oauthAuthorizeEndpoint /oauth/authorize`,
     `git config --global credential.${origin}.oauthTokenEndpoint /oauth/token`,
     `git config --global credential.${origin}.oauthRedirectUri http://127.0.0.1`,
-    `git config --global credential.${origin}.oauthScopes 'git:read git:write'`,
+    `git config --global credential.${origin}.oauthScopes "git:read git:write"`,
     `git config --global credential.${origin}.oauthDefaultUserName oauth2`,
     `git config --global credential.${origin}.oauthUseClientAuthHeader false`,
   ]
   expect(writeText.mock.calls.map(([value]) => value)).toEqual([
     ...oauthConfigLines,
-    `git config --global credential.${origin}.helper manager`,
+    `git config --global --replace-all credential.${origin}.helper ""`,
+    `git config --global --add credential.${origin}.helper manager`,
     `npm install --global ${window.location.origin}/res/devops-cli/${version}.tgz`,
     `devops auth login --hostname ${window.location.origin} --web`,
     'devops auth status',

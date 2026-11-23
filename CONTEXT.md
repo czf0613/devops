@@ -79,7 +79,7 @@ LFS 数据保存在 `<id>.git/lfs/objects`，备份 Git 根目录一并包含。
 
 Git OAuth 使用 public client `devops-gcm`；CLI 使用独立 public client `devops-cli`，两者权限和令牌互不混用。Git / 本机 CLI，使用 S256 PKCE 和本机 loopback 回调。授权覆盖用户当前有权访问的仓库，API / Gateway 每次重新检查实际权限。退出网页登录与撤销 Git 授权相互独立。详细时效、刷新和接口见 [Gateway README](gateway/README.md)。
 
-access 最多有效 1 小时，GCM 在 Git 需要新凭据时通过 refresh 自动换取；刷新轮换旧凭据，旧 refresh 重放会撤销整条授权。新授权有效 30 天，每次成功刷新将期限更新为本次刷新后 30 天，活跃客户端可以持续续期；连续 30 天未刷新或撤销后需重新网页授权，服务端不后台续签。授权行锁获取后重新检查当前时间，避免等待期间过期的授权被恢复；拒绝路径不延长期限，续期与凭据轮换在同一事务提交。已有有效授权下次成功刷新即可续期，无需数据库迁移。个人授权列表在最近 100 条上限之前过滤已撤销记录，过期但未撤销的记录仍显示；数据库保留历史，撤销成功后界面立即移除对应行。侧栏不再展示系统状态入口，健康 API 与 `/status` 直接访问保留。
+`devops-gcm` 的 Git access token 与授权同寿命（30 天），GCM 在凭据被擦除或需要重新授权时通过 refresh 换取；CLI 的 API access token 仍为 1 小时。刷新轮换旧凭据，旧 refresh 重放会撤销整条授权。新授权有效 30 天，每次成功刷新或 GCM 的 Git / LFS 鉴权（按天节流）把期限更新为当前时间后 30 天，活跃客户端可以持续续期；连续 30 天没有成功刷新或 Git / LFS 鉴权、或撤销后需重新网页授权，服务端不后台续签。授权行锁获取后重新检查当前时间，避免等待期间过期的授权被恢复；拒绝路径不延长期限，续期与凭据轮换在同一事务提交。已有有效授权下次成功刷新或 Git / LFS 鉴权即可续期，无需数据库迁移。个人授权列表在最近 100 条上限之前过滤已撤销记录，过期但未撤销的记录仍显示；数据库保留历史，撤销成功后界面立即移除对应行。侧栏不再展示系统状态入口，健康 API 与 `/status` 直接访问保留。
 
 产品展示名称为 `DevOps`，包括页面标题、品牌、邮件文案与新仓库初始提交身份；既有 Git 历史不改写。OAuth client、Cookie、侧栏本地存储键、内部请求头与镜像 / Compose 标识统一使用 `devops` 前缀，不能为改名让现有客户端和登录失效。
 
@@ -580,3 +580,11 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 验收：现场 `nginx -v` 为 `nginx/1.31.9`，`nginx -V` 含 `--with-http_v2_module`、`--with-http_v3_module`、`--with-compat`；五个容器 running + healthy；公网 readiness / release 正常，TLS ALPN 为 `h2`，Brotli 响应正常；`make http3-check` 的首页和 `/api/health/ready` 均通过 QUIC + 证书校验。完整本地 `verify_git_gateway.py` 通过 Git / LFS / HTTP/3 / Registry / Registry GC / CI / PR 合并与内部路径防护验收。
 - 同一轮修复了集成脚本的陈旧耦合：`build_engine` 保留 `PGOPTIONS` 与 UTC 时区，Gateway 集成使用临时 `kevinc.pem` / `kevinc.key` 和测试网络 upstream 配置；提交为 `24331b5`。nginx 升级提交为 `60e9a9b`。
 - 限制：本次只修补 nginx 容器镜像，不升级宿主机内核；nginx2root 文章同时描述了一个可串联的 Linux SCTP 内核本地提权问题，若宿主机内核仍受影响，应在单独维护窗口评估内核更新。本次未修改 nginx 路由、证书、HTTP/2 / HTTP/3 或 ACL 配置。
+
+## 2026-11-23：修复 GCM 缓存 access token 导致的首条 Git 操作 401
+
+- 根因：GCM 的 generic OAuth 把 OAuth access token 当作普通 Git credential 存入系统凭据库，读取时不检查 `expires_in`，也不会主动 refresh。服务端原 Git access token 只有 1 小时，因此空闲超过 1 小时后第一条 Git 命令必然 401；Git 擦除缓存并结束本次命令，下一次命令才用 refresh token 换新。GitHub Desktop 失败后重试成功、以及本机 CLI 第二条命令恢复的现场都符合该链路。
+- 服务端现在只对 `devops-gcm` 把 Git access token 的到期时间设为 grant 的到期时间（30 天）；Git / LFS 鉴权通过后按天节流把 grant 和 token 一起续至当前时间后 30 天，并在续期时立即提交，避免 LFS 流式响应长期持有 grant 行锁。CLI 的 API access token 仍为 1 小时，refresh 轮换、旧 refresh 重放撤销和实时 ACL / 撤销检查不变。
+- `/guide` 把单条 `credential.<origin>.helper manager` 改为先空值 `--replace-all` 再 `--add`，避免系统 helper 抢在 GCM 前返回旧凭据；并按 Windows / macOS / Linux / WSL 区分 GCM 来源、Desktop 自带路径、helper 重置和 Windows 凭据管理器排障。GCM 缓存行为与 OS 无关，Windows 使用 Windows Credential Manager，服务端修复同样生效。文档同步 GCM / CLI token 寿命差异。
+- 验证：完整 `make check` 通过（server 339 项、website 157 项、CLI 23 项、runner 13 项，包含 Ruff / 格式 / Alembic check / 网站生产构建）；新增 legacy 1 小时 token 对齐用例在 `test_git_oauth.py` 单独运行 28 项通过。本机用无效缓存 access token 复现：第一条 `git ls-remote` 失败，第二条 refresh 后成功；未打印 token。
+- 状态：源码未 commit / push / deploy；线上仍是旧 server 和 website，且发布器会拒绝未提交工作区。发布需先提交，再按 server → website 顺序；本改动没有数据库迁移。

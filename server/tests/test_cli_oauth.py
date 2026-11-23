@@ -51,6 +51,7 @@ def test_cli_pkce_client_binding_and_live_api_permissions(git_system):
     response = exchange(owner, code, client_id="devops-cli")
     assert response.status_code == 200
     tokens = response.json()
+    assert tokens["expires_in"] == 3600
     assert exchange(owner, code, client_id="devops-cli").status_code == 400
     machine = git_system.client()
     headers = bearer(tokens)
