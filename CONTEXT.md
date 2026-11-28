@@ -588,3 +588,14 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - `/guide` 把单条 `credential.<origin>.helper manager` 改为先空值 `--replace-all` 再 `--add`，避免系统 helper 抢在 GCM 前返回旧凭据；并按 Windows / macOS / Linux / WSL 区分 GCM 来源、Desktop 自带路径、helper 重置和 Windows 凭据管理器排障。GCM 缓存行为与 OS 无关，Windows 使用 Windows Credential Manager，服务端修复同样生效。文档同步 GCM / CLI token 寿命差异。
 - 验证：完整 `make check` 通过（server 339 项、website 157 项、CLI 23 项、runner 13 项，包含 Ruff / 格式 / Alembic check / 网站生产构建）；新增 legacy 1 小时 token 对齐用例在 `test_git_oauth.py` 单独运行 28 项通过。本机用无效缓存 access token 复现：第一条 `git ls-remote` 失败，第二条 refresh 后成功；未打印 token。
 - 发布：提交 `0cfa8bd` 后执行 `./deploy.sh server website`。server / worker / registry-gc 使用 `devops.kevinc.ltd/core/devops:0cfa8bd-20261123T161207Z`（镜像 ID `sha256:3ab13f355235d15073c4777bbd7a612f243d84b81d6ceb68ab095d3b84b97957`）且 healthy；Gateway / Registry 未更换；网站 release 为 `20261123T161555Z-0cfa8bd-6ea0d3`。公网 `/release.json`、`/api/health/ready` 与线上 GuideView 已核对。发布后真实 `git ls-remote` 第一条因旧 1 小时 token 过期返回 401，第二条 refresh 后成功，未打印 token；本机凭据已更新。未执行数据库迁移，未 push 到 GitHub。
+
+## 2026-11-28：证书续签钩子改为 nginx 平滑 reload
+
+- acme.sh 的 `Le_ReloadCmd` 指向服务器脚本 `/dockerdata/ssl/post_update.sh`（配置里以 base64 保存路径，本次未改 acme 配置）。原脚本是 `docker restart devops-gateway-1`，每次自动续签都会断开全部在途连接。
+- 现改为在宿主机执行 `docker exec devops-gateway-1 nginx -t` 和 `nginx -s reload`：宿主机没有 nginx，nginx 运行在容器内；reload 时 master 重新解析 `ssl_certificate /cert/kevinc.pem` / `kevinc.key` 加载新证书，新 worker 接管新连接，旧 worker 处理完在途请求后再退出。容器未运行时打印提示并 `exit 0`，下次启动直接读取新证书。
+- 证书以目录方式只读挂载（`/dockerdata/gateway/cer:/cert:ro`），acme.sh 覆盖写入 `kevinc.pem` / `kevinc.key` 后容器内立即可见，不需要重启容器。
+- 验证（kdevops 现场）：限速下载 125747 字节静态资源时执行 reload，下载完成且 SHA-256 与基准一致、退出码 0；master PID 保持 10 不变、worker 换新，容器 `restarts=0` 且 healthy；TCP / UDP 443 监听保留，公网 TLS 与 HTTP/2 200 正常，reload 无错误日志；用不存在的容器名验证“未运行”分支返回 0。原脚本备份为 `/dockerdata/ssl/post_update.sh.bak-20261128T205723`。
+- 下次自动续签为 2027-02-01 13:29 UTC（证书 2027-02-14 到期），届时按新钩子执行。
+- `gateway/start.sh` 的证书检查原为 `test -r /cert/sc.pem && test -r /cert/sc.key`：`set -e` 下 `&&` 左侧失败不会退出，且证书名早已是 `kevinc.pem` / `kevinc.key`，检查实际无效。现改为校验 `kevinc.pem` / `kevinc.key`，缺失即带消息退出。`post_update.sh` 只存在于服务器，不在本仓库。
+- 本地验证：重建 Gateway 镜像后，`/cert` 内有 `kevinc.pem` / `kevinc.key` 时容器正常启动并拉起 nginx master；`/cert` 为空或只有 `pem` 时启动退出 1 并输出缺失提示。`verify_git_gateway.py` 全部通过（HTTPS / HTTP/3、Git clone / push / pull、LFS、Registry、CI 与网站切换）。本机访问 Docker Hub 超时，server 镜像构建临时把 `registry:3.1.2@sha256:...` 换成已缓存的同版本 tag，其余输入与仓库一致。
+- 服务器仍在运行旧 Gateway 镜像 `devops.kevinc.ltd/core/devops-gateway:60e9a9b-20261118T200722Z`，本次没有重建或发布 Gateway；`start.sh` 修复随下次 Gateway 构建生效。
