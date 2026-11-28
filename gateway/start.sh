@@ -1,6 +1,9 @@
 #!/bin/sh
 set -eu
-test -r /cert/sc.pem && test -r /cert/sc.key
+[ -r /cert/kevinc.pem ] && [ -r /cert/kevinc.key ] || {
+    echo 'TLS certificate missing: expected /cert/kevinc.pem and /cert/kevinc.key.' >&2
+    exit 1
+}
 test -s /usr/share/nginx/html/current/index.html || {
     echo 'Website release missing: publish the local website build before starting the gateway.' >&2
     exit 1
