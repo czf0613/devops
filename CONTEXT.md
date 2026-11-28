@@ -598,4 +598,5 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 下次自动续签为 2027-02-01 13:29 UTC（证书 2027-02-14 到期），届时按新钩子执行。
 - `gateway/start.sh` 的证书检查原为 `test -r /cert/sc.pem && test -r /cert/sc.key`：`set -e` 下 `&&` 左侧失败不会退出，且证书名早已是 `kevinc.pem` / `kevinc.key`，检查实际无效。现改为校验 `kevinc.pem` / `kevinc.key`，缺失即带消息退出。`post_update.sh` 只存在于服务器，不在本仓库。
 - 本地验证：重建 Gateway 镜像后，`/cert` 内有 `kevinc.pem` / `kevinc.key` 时容器正常启动并拉起 nginx master；`/cert` 为空或只有 `pem` 时启动退出 1 并输出缺失提示。`verify_git_gateway.py` 全部通过（HTTPS / HTTP/3、Git clone / push / pull、LFS、Registry、CI 与网站切换）。本机访问 Docker Hub 超时，server 镜像构建临时把 `registry:3.1.2@sha256:...` 换成已缓存的同版本 tag，其余输入与仓库一致。
-- 服务器仍在运行旧 Gateway 镜像 `devops.kevinc.ltd/core/devops-gateway:60e9a9b-20261118T200722Z`，本次没有重建或发布 Gateway；`start.sh` 修复随下次 Gateway 构建生效。
+- 发布：`./deploy.sh gateway` 重建并上线 `devops.kevinc.ltd/core/devops-gateway:c99b0c4-20261128T130924Z`（镜像 ID `sha256:728866fd...`）；本机 amd64 构建，`docker save` / `ssh ... docker load` 后两端 ID 一致。server / worker / registry-gc / registry 容器未重建。
+- 发布验收：容器 healthy 且 `nginx -v` 为 1.31.9，镜像内 `devops-gateway-start` 已是 `kevinc.pem` / `kevinc.key` 检查；公网 HTTP/2 200、TLS 证书正常，HTTP/3 在 IPv4 与 IPv6 下首页和 `/api/health/ready` 均 200 且证书校验通过；`/release.json` 仍为 `20261123T161555Z-0cfa8bd-6ea0d3`。在新镜像上重新执行 `post_update.sh`：master PID 不变、worker 换新、容器 `restarts=0`、无错误日志。
