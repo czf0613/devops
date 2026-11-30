@@ -632,3 +632,6 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 正确做法是先用空值条目重置继承链，再加本站 helper：`git config --global --replace-all credential.<origin>.helper ""`，然后 `--add ... store`（或 `--add` GCM 路径）。GCM 用 `git:<host>` 通用条目，本来就不和 Docker 冲突。
 - 脚本改为按顺序模拟整条链（generic `credential.helper` + 本站 `credential.<origin>.helper`，空值条目清空已累积列表），只要 `osxkeychain` 仍生效就告警，并输出“重置 + store”两条命令；`--desktop` / `--no-helper` 保持只告警、不改存储方式。
 - 验证：`test_git_setup_scripts.py` 13 项通过（新增“只有 store 仍告警”“空值重置后不告警”）；website 158 项与生产构建通过；Ruff check / format 通过；本机按“空值 + store”修好后，触发 approve 的 `git ls-remote` 不再写入钥匙串，`--dry-run --no-helper` 不再告警。
+- 发布：`make website-deploy` 上线 release `20261130T155044Z-59d7858-2064d9`（提交 `59d7858`），`/release.json` 与之一致，readiness 正常；`/setup-git.sh` sha256 `3595cdcc…` 与仓库文件一致。
+- 发布后核对（临时 HOME 跑线上脚本）：只有 `store` 的链仍告警；“空值 + store”不告警；`--helper` 写出 `["", <GitHub Desktop 内置 GCM>]` 且不告警；线上 GuideView chunk 含 `replace-all` 与 `每个 helper` 文案。
+- 现场修复：本机把本站 helper 改为“空值 + store”后，一次触发 approve 的 `git ls-remote` 不再产生钥匙串条目；Docker 侧条目已在排查中删除，需要重新 `docker login`。
