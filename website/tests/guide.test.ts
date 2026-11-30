@@ -19,9 +19,10 @@ it('explains Registry token preparation and login with the current username and 
   expect(wrapper.findAllComponents(RouterLinkStub).map(link => link.props('to'))).toEqual(['/security'])
   expect(wrapper.get('.registry-guide').findAll('h3').map(heading => heading.text())).toEqual(['1. 准备令牌', '2. Docker 登录'])
   expect(wrapper.text()).toContain('Git for Windows')
-  expect(wrapper.text()).toContain('where.exe git-credential-manager')
-  expect(wrapper.text()).toContain('Windows 凭据')
+  expect(wrapper.text()).toContain('git-credential-manager --version')
   expect(wrapper.text()).toContain('Linux / WSL')
+  expect(wrapper.text()).toContain('无桌面会话')
+  expect(wrapper.text()).toContain('--dry-run')
   expect(wrapper.get('.registry-guide').findAll('.command')).toHaveLength(1)
   const host = window.location.host
   await wrapper.get('[aria-label="复制 Docker 登录命令"]').trigger('click'); await flushPromises()
@@ -43,7 +44,7 @@ it('copies each complete command separately without combining lines or adding li
   const wrapper = mount(GuideView, { global: { stubs: { RouterLink: RouterLinkStub } } })
   for (const command of wrapper.findAll('.command')) await command.get('button').trigger('click')
   const origin = window.location.origin
-  const oauthConfigLines = [
+  const manualSetup = [
     `git config --global credential.${origin}.provider generic`,
     `git config --global credential.${origin}.oauthClientId devops-gcm`,
     `git config --global credential.${origin}.oauthAuthorizeEndpoint /oauth/authorize`,
@@ -52,11 +53,20 @@ it('copies each complete command separately without combining lines or adding li
     `git config --global credential.${origin}.oauthScopes "git:read git:write"`,
     `git config --global credential.${origin}.oauthDefaultUserName oauth2`,
     `git config --global credential.${origin}.oauthUseClientAuthHeader false`,
-  ]
-  expect(writeText.mock.calls.map(([value]) => value)).toEqual([
-    ...oauthConfigLines,
     `git config --global --replace-all credential.${origin}.helper ""`,
     `git config --global --add credential.${origin}.helper manager`,
+  ].join('\n')
+  const manualHeadless = [
+    `git config --global credential.${origin}.oauthDeviceEndpoint /oauth/device/code`,
+    `git config --global credential.${origin}.oauthAuthModes devicecode`,
+    'git config --global credential.credentialStore plaintext',
+  ].join('\n')
+  expect(writeText.mock.calls.map(([value]) => value)).toEqual([
+    `curl -fsSL ${origin}/setup-git.sh | sh -s ${origin}`,
+    `$env:DEVOPS_HOST='${origin}'; irm ${origin}/setup-git.ps1 -UseBasicParsing | iex`,
+    `git config --get-all credential.${origin}.helper`,
+    manualSetup,
+    manualHeadless,
     `npm install --global ${window.location.origin}/res/devops-cli/${version}.tgz`,
     `devops auth login --hostname ${window.location.origin} --web`,
     'devops auth status',

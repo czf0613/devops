@@ -600,3 +600,13 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 本地验证：重建 Gateway 镜像后，`/cert` 内有 `kevinc.pem` / `kevinc.key` 时容器正常启动并拉起 nginx master；`/cert` 为空或只有 `pem` 时启动退出 1 并输出缺失提示。`verify_git_gateway.py` 全部通过（HTTPS / HTTP/3、Git clone / push / pull、LFS、Registry、CI 与网站切换）。本机访问 Docker Hub 超时，server 镜像构建临时把 `registry:3.1.2@sha256:...` 换成已缓存的同版本 tag，其余输入与仓库一致。
 - 发布：`./deploy.sh gateway` 重建并上线 `devops.kevinc.ltd/core/devops-gateway:c99b0c4-20261128T130924Z`（镜像 ID `sha256:728866fd...`）；本机 amd64 构建，`docker save` / `ssh ... docker load` 后两端 ID 一致。server / worker / registry-gc / registry 容器未重建。
 - 发布验收：容器 healthy 且 `nginx -v` 为 1.31.9，镜像内 `devops-gateway-start` 已是 `kevinc.pem` / `kevinc.key` 检查；公网 HTTP/2 200、TLS 证书正常，HTTP/3 在 IPv4 与 IPv6 下首页和 `/api/health/ready` 均 200 且证书校验通过；`/release.json` 仍为 `20261123T161555Z-0cfa8bd-6ea0d3`。在新镜像上重新执行 `post_update.sh`：master PID 不变、worker 换新、容器 `restarts=0`、无错误日志。
+
+## 2026-11-30：Git 客户端接入修复（多分支 gzip、无头设备码、一键配置脚本）
+
+- 多分支 clone / fetch 失败 `expected 'packfile'`：根因是 `remote-curl.c` 对超过 1 KiB 的 upload-pack 请求体 gzip，而 `fastcgi_pass_request_headers off` 没有把 `Content-Encoding` 传给 CGI，`git-http-backend` 只有 `HTTP_CONTENT_ENCODING=gzip` 才解压。git location 增加 `fastcgi_param HTTP_CONTENT_ENCODING $http_content_encoding;`。push 不走 gzip；`GIT_PROTOCOL` 本来就显式传递，protocol v2 未受影响，不需要再传 `HTTP_GIT_PROTOCOL`。
+- `devops-gcm` 开放设备码：`/oauth/device/code` 去掉 `devops-cli` 白名单，改由 `CLIENTS` + `validate_scope` 校验；设备码审计按 client 分流为 `git_oauth.*` / `cli_oauth.*`。设备码 grant 复用 `mint_token` 的 30 天寿命和 `authenticate_git` 的按天滑动续期，不需要迁移。
+- 客户端配置改为网站发布的一键脚本 `website/public/setup-git.sh` / `setup-git.ps1`（站点路径 `/setup-git.sh`、`/setup-git.ps1`）：检测桌面 / 无桌面、GCM 来源，重置本站 helper；无头 Linux 写设备码端点和 `credentialStore=plaintext`；`--desktop` 只写 OAuth 参数，`--dry-run` 只打印命令。`gateway/configure-gcm.sh` 改为薄封装，Guide 第 01 节改为一键命令并折叠保留手动配置。
+- GCM 配置键修正：git-config 键是 `oauthAuthModes`（`oauthAuthenticationModes` 会被 GCM 静默忽略）。
+- 验证：完整 `make check` 通过（server 全套、website 158 项、CLI、runner、Ruff / 格式、Alembic check、网站生产构建）；定向用例 `test_cli_oauth.py` / `test_git_oauth.py` 42 项、`test_deploy.py` 17 项、`test_git_setup_scripts.py` 9 项通过。按原生 arm64 重建 server / gateway 镜像后执行完整 `verify_git_gateway.py` 通过，包含新增的 24 分支 gzip clone、PKCE 授权、LFS、CI、PR、Registry 与网站切换流程。未提交、未部署。
+- 限制：`setup-git.ps1` 只有静态审查和 Python 侧断言，本机没有 Windows PowerShell 执行环境；部署前应在 Windows 上跑一次 `-DryRun`。真实无头机的设备码授权也要在部署后人工验收。
+- 发布注意：`nginx.conf` 打进 Gateway 镜像，gzip 修复必须先重建 Gateway；设备码依赖新 server，网站一键命令应在 server 发布后再上线。部署后仍需在真实无头机完成一次设备码授权验收。

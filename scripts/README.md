@@ -12,7 +12,7 @@
 | [deploy_website.py](deploy_website.py) | 本机构建并独立发布网站；单独验收已有 release | `publish` 写本地产物并通过 SSH / scp 写服务器；`verify` 只发 HTTP 请求 |
 | [verify_git_gateway.py](verify_git_gateway.py) | 本机 Docker 的真实 HTTPS / Git 集成 | 创建临时 schema、Redis 键、容器、网络、卷和测试仓库，结束清理 |
 
-`../gateway/configure-gcm.sh` 属于客户端设置工具，会修改当前用户的全局 Git 域名配置；不属于服务部署或只读验证。
+`../gateway/configure-gcm.sh` 属于客户端设置工具，会修改当前用户的全局 Git 域名配置；不属于服务部署或只读验证。它是网站发布脚本 `website/public/setup-git.sh` 的薄封装，下载后的同名脚本（`/setup-git.sh`）行为一致，支持 `--desktop`、`--headless` 和 `--dry-run`。
 
 ## 本地初始化
 

@@ -53,7 +53,7 @@ CLI 入口为 [main.ts](cli/src/main.ts)：Commander 命令树 → [context.ts](
 | [repositories.py](server/src/devops_server/repositories.py) | 仓库 API、`visible_repository`、`repository_access`、`editable_member`、生命周期和锁 |
 | [dashboard.py](server/src/devops_server/dashboard.py) | `items` / `activity` / `repositories`；复用 `visible_repositories` 在分页前过滤权限，返回精简跨仓库摘要 |
 | [repository_storage.py](server/src/devops_server/repository_storage.py) | `create_bare_repository`，按 ID 独占创建、受控 Git 对象初始化 main / README、不覆盖现有目录 |
-| [git_oauth.py](server/src/devops_server/git_oauth.py) | `authorize` / `decide` / `token_exchange` / `revoke_grant` / `git_authorize`，CLI public client、device flow；授权到仓库 ACL |
+| [git_oauth.py](server/src/devops_server/git_oauth.py) | `authorize` / `decide` / `token_exchange` / `revoke_grant` / `git_authorize`；device flow 同时服务 CLI 与无桌面 Git 客户端，审计按 client 分流；授权到仓库 ACL |
 | [repository_code.py](server/src/devops_server/repository_code.py) | 分支、12 周提交趋势 `weekly_activity`、Git 对象解析、当前目录 README、受限图片、字面路径与预览边界，不 checkout 或执行文件 |
 | [git_lfs.py](server/src/devops_server/git_lfs.py) | Batch / Basic / verify、OAuth ACL、流式校验、仓库隔离存储、浏览器附件下载 |
 | [system_status.py](server/src/devops_server/system_status.py) | 管理员只读服务器指标：CPU / 内存、按文件系统磁盘占用、Git 数据目录短时缓存扫描、主机与运行时长 |
@@ -168,10 +168,10 @@ server / website / CLI 分别由 `server/pyproject.toml`、`website/package.json
 | [compose.yaml](compose.yaml)、[compose.deploy.yaml](compose.deploy.yaml) | 本地 / 部署隔离、健康检查、端口、持久化与共享卷 |
 | [server/Dockerfile](server/Dockerfile) | 锁定依赖、Git 可执行文件、UID 101、后端 readiness |
 | [gateway/Dockerfile](gateway/Dockerfile) | Nginx / Git CGI 运行时；不构建、不 COPY 网站 |
-| [nginx-main.conf](gateway/nginx-main.conf)、[nginx.conf](gateway/nginx.conf) | Brotli、TLS / QUIC / Alt-Svc、SPA / assets、OAuth 精确路径、Git 白名单和内部鉴权 |
+| [nginx-main.conf](gateway/nginx-main.conf)、[nginx.conf](gateway/nginx.conf) | Brotli、TLS / QUIC / Alt-Svc、SPA / assets、OAuth 精确路径、Git 白名单和内部鉴权、`HTTP_CONTENT_ENCODING` 转发、客户端脚本 404 语义 |
 | [start.sh](gateway/start.sh) | 证书 / 网站预检、CGI 与 Nginx 子进程监督 |
 | [git-http-backend.sh](gateway/git-http-backend.sh)、[pre-receive](gateway/hooks/pre-receive) | 钉住服务端保护钩子、统一共享仓库默认配置、拒绝混合危险推送 |
-| [configure-gcm.sh](gateway/configure-gcm.sh) | 全局 Git 的指定域名设置；普通模式 / Desktop 模式区别 |
+| [configure-gcm.sh](gateway/configure-gcm.sh) | 薄封装，委托 `website/public/setup-git.sh`；脚本随网站发布为 `/setup-git.sh`、`/setup-git.ps1`，桌面 / 无头 / `--dry-run` 语义与测试见 `test_git_setup_scripts.py` |
 | [init_env.py](scripts/init_env.py)、[redis-start.sh](scripts/redis-start.sh) | 连接文件权限、保留已有值、Redis 认证 / AOF / 单 DB |
 | [deploy_website.py](scripts/deploy_website.py) | `package` / `install` / `publish` / `verify`；保留旧 assets、拒绝危险归档 |
 | [deploy.sh](deploy.sh)、[deploy.py](scripts/deploy.py) | 测试服务器组件选择、本地镜像构建 / push、远端 pull / up、迁移前置检查与健康验收 |

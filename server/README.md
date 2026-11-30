@@ -1,6 +1,6 @@
 # DevOps 后端
 
-CLI 认证沿用数据库可吊销 OAuth，增加独立 public client `devops-cli`、设备码和 api:read/write scopes。`RepositoryAuthenticated` 对仓库 / 协作 API 分流 Cookie 与 Bearer；带无效 Authorization 时不回退 Cookie。中间件仅在成功验证 Bearer 后豁免对应 API 的 CSRF，路由事务再次验证。网页登录 / 全局人员管理保持 Cookie + CSRF。异步合并保存浏览器 session 或 CLI grant 的来源，worker 执行前再次核验有效性、ACL 与 SHA。详见 [CLI 文档](../cli/README.md)、[迁移链](migrations/README.md)；测试入口为 `test_cli_oauth.py`、`test_cli_http.py`。
+CLI 认证沿用数据库可吊销 OAuth，增加独立 public client `devops-cli`、设备码和 api:read/write scopes；设备码同时供无桌面环境的 `devops-gcm` 使用（git:read/write，审计按 client 分流）。`RepositoryAuthenticated` 对仓库 / 协作 API 分流 Cookie 与 Bearer；带无效 Authorization 时不回退 Cookie。中间件仅在成功验证 Bearer 后豁免对应 API 的 CSRF，路由事务再次验证。网页登录 / 全局人员管理保持 Cookie + CSRF。异步合并保存浏览器 session 或 CLI grant 的来源，worker 执行前再次核验有效性、ACL 与 SHA。详见 [CLI 文档](../cli/README.md)、[迁移链](migrations/README.md)；测试入口为 `test_cli_oauth.py`、`test_cli_http.py`。
 
 Python 3.14 / uv / FastAPI / SQLAlchemy 2 / psycopg 3，使用 PostgreSQL、Redis DB 0 和本机 Git。继承 [模块工作规范](AGENTS.md)；账号规则与配置示例见 [DevOps README](../README.md)，完整代码入口见 [CODEMAP.md](../CODEMAP.md)。
 

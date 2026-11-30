@@ -83,6 +83,20 @@ def test_gateway_config_matches_the_new_domain_and_certificates():
     assert "add_header_inherit merge;" in nginx
 
 
+def test_git_cgi_receives_the_request_content_encoding_and_client_setup_scripts():
+    nginx = (ROOT / "gateway" / "nginx.conf").read_text()
+    # Git gzips upload-pack bodies over 1 KiB and git-http-backend only inflates
+    # when it sees this CGI variable. Blanket header forwarding stays off so a
+    # client cannot inject HTTP_REMOTE_USER.
+    assert "fastcgi_param HTTP_CONTENT_ENCODING $http_content_encoding;" in nginx
+    assert "fastcgi_pass_request_headers off;" in nginx
+    for name in ("setup-git.sh", "setup-git.ps1"):
+        assert (ROOT / "website" / "public" / name).is_file()
+        block = nginx.split(f"location = /{name} {{", 1)[1].split("}", 1)[0]
+        assert "try_files $uri =404;" in block
+        assert 'add_header Cache-Control "no-store" always;' in block
+
+
 def test_runtime_settings_disable_registration_and_wire_smtp():
     values = deploy.runtime_settings(SETTINGS, registry=True)
     assert values["ALLOWED_ORIGINS"] == ["https://devops.kevinc.ltd"]

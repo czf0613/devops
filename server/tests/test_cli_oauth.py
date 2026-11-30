@@ -12,7 +12,13 @@ from test_git_oauth import oauth_clock as clock_fixture
 from test_repositories import add
 from test_repositories import workspace as repository_workspace
 
-from devops_server.models import GitOAuthGrant, GitOAuthToken, RepositoryMember, User
+from devops_server.models import (
+    AuditEvent,
+    GitOAuthGrant,
+    GitOAuthToken,
+    RepositoryMember,
+    User,
+)
 
 
 @pytest.fixture
@@ -162,12 +168,12 @@ def test_cli_grants_follow_acl_and_disabled_user(workspace):
     assert machine.get("/api/cli/me", headers=headers).status_code == 401
 
 
-def device_start(client):
+def device_start(client, client_id="devops-cli", scope="api:read api:write"):
     response = client.post(
         "/oauth/device/code",
         data={
-            "client_id": "devops-cli",
-            "scope": "api:read api:write",
+            "client_id": client_id,
+            "scope": scope,
         },
     )
     assert response.status_code == 200, response.text
@@ -229,6 +235,53 @@ def test_device_rejection(git_system, oauth_clock, case):
         assert poll(client, device).status_code == 404
         return
     assert poll(client, device).json()["error"] == "access_denied"
+
+
+@pytest.mark.parametrize(
+    "client_id,scope,status,error",
+    [
+        ("devops-gcm", "api:read", 400, "invalid_scope"),
+        ("devops-cli", "git:read", 400, "invalid_scope"),
+        ("unregistered", "git:read", 401, "invalid_client"),
+    ],
+)
+def test_device_code_validates_client_and_scope(git_system, client_id, scope, status, error):
+    response = git_system.client().post(
+        "/oauth/device/code", data={"client_id": client_id, "scope": scope}
+    )
+    assert response.status_code == status
+    assert response.json() == {"error": error}
+
+
+def test_gcm_device_flow_issues_git_credentials_with_a_separate_audit_trail(
+    git_system, oauth_clock
+):
+    client = git_system.client()
+    device = device_start(client, "devops-gcm", "git:read git:write")
+    assert poll(client, device, client_id="devops-gcm").json()["error"] == "authorization_pending"
+    path = "/api/oauth/device-requests/" + device["user_code"]
+    owner = git_system.owner_client
+    details = owner.get(path).json()
+    assert details["client_name"] == "Git Credential Manager"
+    assert details["scope"] == ["git:read", "git:write"]
+    assert mutate(owner, "POST", path + "/decision", {"approve": True}).status_code == 200
+    with Session(git_system.engine) as db:
+        assert (
+            db.scalar(select(AuditEvent.action).order_by(AuditEvent.id.desc()))
+            == "git_oauth.approve"
+        )
+    oauth_clock.current += timedelta(seconds=11)
+    result = poll(client, device, client_id="devops-gcm")
+    assert result.status_code == 200, result.text
+    tokens = result.json()
+    # Device-code grants behave like browser grants: the Git token lives as long
+    # as the 30-day grant and is slid forward by Git / LFS authentication.
+    assert tokens["expires_in"] == 30 * 24 * 60 * 60
+    assert git_auth(client, tokens["access_token"]).status_code == 204
+    assert git_auth(client, tokens["access_token"], operation="write").status_code == 204
+    # A Git grant must never double as a CLI API bearer token.
+    assert client.get("/api/cli/me", headers=bearer(tokens)).status_code == 403
+    assert poll(client, device, client_id="devops-gcm").json()["error"] == "invalid_grant"
 
 
 @pytest.mark.parametrize("revoke_grant", [False, True])

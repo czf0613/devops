@@ -836,6 +836,22 @@ def main():
             # Branch/file APIs read actual objects pushed through this gateway.
             branches = json.loads(request(repository_path + "/branches")[2])
             assert [branch["name"] for branch in branches["items"]] == ["main"]
+
+            # A full clone sends one want per ref. More than 1 KiB of ref want
+            # lines makes Git gzip the upload-pack body; git-http-backend only
+            # inflates it when the gateway forwards Content-Encoding.
+            for index in range(24):
+                git("branch", f"bulk/synthetic-branch-{index:02d}", cwd=first)
+            git("push", "origin", "refs/heads/bulk/*:refs/heads/bulk/*", cwd=first)
+            many = temp / "many"
+            git("clone", remote, str(many))
+            fetched = git(
+                "for-each-ref",
+                "--format=%(refname)",
+                "refs/remotes/origin/bulk/",
+                cwd=many,
+            ).splitlines()
+            assert len(fetched) == 24
             code = json.loads(
                 request(repository_path + "/contents?ref=main&path=README.md")[2]
             )
@@ -1178,7 +1194,7 @@ def main():
             assert request(lfs_url + "/objects/" + oid, headers=lfs_headers)[0] == 401
             print(
                 "PASS: API repository creation by ordinary member, TLS, mounted SPA/API, atomic website switch, "
-                "PKCE consent, Git clone/push/pull, Code browsing and activity, main/push protection, "
+                "PKCE consent, Git clone/push/pull, multi-branch gzip clone, Code browsing and activity, main/push protection, "
                 "mixed-ref atomic rejection, forged-policy header rejection, "
                 "Issue/sub-issue routes, push receipt/commit backlinks, native PR checks/merge/auto-close and worker health, "
                 "3 MiB LFS upload/verify/clone/pull and LFS live ACL, "

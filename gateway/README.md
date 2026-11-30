@@ -164,34 +164,61 @@ docker cp "$(docker compose --env-file .env.deploy -f compose.deploy.yaml ps -q 
 
 按 GCM 的通用 OAuth 实现对接，已验证独立 **GCM v2.9.1** 和 **GitHub Desktop 3.6.6** 均能从 clone 拉起 DevOps 登录页，并携带后续授权跳转。2026-10-03 又通过 Desktop 自带 GCM 复用已有授权，在命令行完成测试站点 clone / push / fetch 和 LFS 上传 / 下载；尚未完整记录一次新的邮箱登录到授权、clone 的浏览器流程，也不代表 Desktop 全部 GUI 操作已验收。**安装 GCM、客户端实际启用 GCM、配置 DevOps 域名的 OAuth 参数是三件事。** Git Smart HTTP 的 401 响应不会让所有客户端自动发现本站 OAuth；仅有 keychain helper 也不会打开网页登录。
 
+### 一键配置脚本
+
+网站根目录发布 `setup-git.sh` / `setup-git.ps1`（源码在 `website/public/`，随网站 release 原子切换）。它们只写当前用户全局 Git 配置中 `credential.<origin>.*`，无头模式额外写 `credential.credentialStore`，不读取或输出 Token、不发起网络请求：
+
+```sh
+curl -fsSL https://devops.kevinc.ltd/setup-git.sh | sh -s https://devops.kevinc.ltd
+```
+
+```powershell
+$env:DEVOPS_HOST='https://devops.kevinc.ltd'; irm https://devops.kevinc.ltd/setup-git.ps1 -UseBasicParsing | iex
+```
+
+- 站点地址也可用 `DEVOPS_HOST` 环境变量或 `--host`；只接受 origin，拒绝路径和凭据。
+- `--desktop`：浏览器回调授权，且不改动 credential helper（GitHub Desktop 自带 GCM，避免写死它的版本路径）。
+- `--headless`：设备码授权（Linux 无 `DISPLAY` 时自动启用）；sh 版本同时把凭据存到明文文件（权限 0600，可用 `GCM_CREDENTIAL_STORE` 覆盖），Windows 仍用系统凭据库。
+- `--dry-run`：只打印 `git config` 命令；`--helper` / `--no-helper` 显式控制 helper。
+- GCM 查找顺序：`GCM_PATH` → PATH 上的 `git-credential-manager` → macOS 的 GitHub Desktop 内置 GCM；Windows shell 写 `manager`，其它平台写解析后的可执行路径（含空格时用 `!"…"`）。
+- 仓库内的 `gateway/configure-gcm.sh` 只是同一脚本的薄封装，命令行参数与语义一致。
+
+`setup-git.sh` 需要 POSIX shell 和 Git；Windows 的 Git Bash、WSL 可直接用 sh 版本，PowerShell 用户用 ps1。设备码模式要求服务端已支持 `devops-gcm` 的设备授权（本版本起）。
+
 ### GitHub Desktop
 
 GitHub Desktop **3.6.6** 自带 GCM **2.9.0**，但默认没有启用。需要同时完成以下两步：
 
 1. macOS：`GitHub Desktop → Settings → Advanced → Use Git Credential Manager`，勾选后点击 **Save**。Windows 对应 `File → Options → Advanced`。
-2. 在终端执行一次本站配置：
+2. 在终端执行一次一键配置（Desktop 用户建议加 `--desktop`，只写 OAuth 参数）：
 
 ```sh
-sh gateway/configure-gcm.sh --desktop
+curl -fsSL https://devops.kevinc.ltd/setup-git.sh | sh -s https://devops.kevinc.ltd --desktop
 ```
 
-`--desktop` 只写入本站的 OAuth 参数，不修改 Git 的 credential helper。Desktop 启用上述选项后会调用其自带的 GCM，因此不要求终端中的 `git credential-manager` 可用。
+Desktop 启用上述选项后会调用其自带的 GCM，因此不要求终端中的 `git-credential-manager` 可用。
 
 先在网站「工程仓库」创建仓库，再把详情页的 HTTPS 地址粘贴到 `File → Clone Repository → URL`。GitHub Desktop 应打开 DevOps 登录 / 授权页；若仍出现用户名密码输入框，先检查上述开关是否已保存、是否在同一系统账号下运行过配置脚本。不能把命令行 GCM 的验证结果当作 Desktop 的验证结果。
 
 ### 命令行 Git
 
-不带参数执行脚本即可：
+直接运行一键配置（不带 `--desktop`）即可，脚本会先找 PATH 上的 `git-credential-manager`，找不到时回退到 GitHub Desktop 自带的 GCM，也可以用 `GCM_PATH=/path/to/git-credential-manager` 显式指定。它只重置本站域名的 helper 并写入 OAuth 参数，其他域名的凭据配置保持不变；重跑会补齐全部键。
+
+注意本机不要同时保留手动写的 `credential.https://devops.kevinc.ltd.provider` 之类残缺配置：只写 `provider = generic` 而没有 OAuth 端点时，GCM 会退化成用户名密码框。旧版 `devops auth setup-git` 命令仍可写入同样的桌面参数，但不会处理设备码。
+
+系统级 helper 不能只靠新增本站 helper 覆盖：macOS 常见 `osxkeychain`，旧版 Windows 可能是 `wincred` / `store`，Linux 可能是 `libsecret`。Git 拿到系统 helper 的旧凭据后就不再询问 GCM；脚本先写空值重置本站 helper，再添加 GCM；手工配置时也必须先执行 `git config --global --replace-all credential.<origin>.helper ""`。Windows 的 Git for Windows 2.29+ 自带 GCM，默认 helper 为 `manager`；GitHub Desktop 自带的 GCM 在 `%LOCALAPPDATA%\GitHubDesktop\app-<版本>\resources\app\git\...`，路径随版本变化，不要写死；WSL 需显式指向 `/mnt/c/...`，不能直接使用 Windows 的 `manager`。
+
+### 无桌面会话的服务器 / 构建机
+
+无 `DISPLAY` 的 Linux 会自动切到设备码授权，也可以显式 `--headless`。GCM 侧写入的是：
 
 ```sh
-sh gateway/configure-gcm.sh
+git config --global credential.<origin>.oauthDeviceEndpoint /oauth/device/code
+git config --global credential.<origin>.oauthAuthModes devicecode
+git config --global credential.credentialStore plaintext
 ```
 
-脚本会先找 PATH 上的 `git-credential-manager`，找不到时回退到 GitHub Desktop 自带的 GCM（`/Applications/GitHub Desktop.app/.../git-credential-manager`），也可以用 `GCM_PATH=/path/to/git-credential-manager` 显式指定。它只重置本站域名的 helper 并写入 OAuth 参数，其他域名的凭据配置保持不变。
-
-注意本机不要同时保留手动写的 `credential.https://devops.kevinc.ltd.provider` 之类残缺配置：只写 `provider = generic` 而没有 OAuth 端点时，GCM 会退化成用户名密码框。重跑脚本会补齐全部键。
-
-系统级 helper 不能只靠新增本站 helper 覆盖：macOS 常见 `osxkeychain`，旧版 Windows 可能是 `wincred` / `store`，Linux 可能是 `libsecret`。Git 拿到系统 helper 的旧凭据后就不再询问 GCM；`configure-gcm.sh` 和 `devops auth setup-git` 都先写空值重置本站 helper，再添加 GCM；手工配置时也必须先执行 `git config --global --replace-all credential.<origin>.helper ""`。Windows 的 Git for Windows 2.29+ 自带 GCM，默认 helper 为 `manager`，用 `git credential-manager --version` 确认，路径用 `where.exe`（PowerShell / cmd）或 `command -v`（Git Bash）查找；GitHub Desktop 自带的 GCM 在 `%LOCALAPPDATA%\GitHubDesktop\app-<版本>\resources\app\git\...`，路径随版本变化，不要写死；WSL 需显式指向 `/mnt/c/...`，不能直接使用 Windows 的 `manager`。GCM 不会主动刷新缓存的 access token，服务端因此让 Git token 与 30 天授权同寿命并在 Git / LFS 鉴权时续期；CLI 的 API token 仍为 1 小时。
+配置键是 **`oauthAuthModes`**（不是 `oauthAuthenticationModes`；后者会被 GCM 静默忽略）。首次 `git clone` 在终端打印设备码，用户在另一台设备打开 `<origin>/oauth/device` 输入代码并批准；换来的 `devops-gcm` 授权与浏览器流程同寿，Git / LFS 鉴权按天滑动续期 30 天。设备码返回 `unauthorized_client` 说明服务端版本尚未开放 Git 设备码。GCM 不会主动刷新缓存的 access token，服务端因此让 Git token 与 30 天授权同寿命并在 Git / LFS 鉴权时续期；CLI 的 API token 仍为 1 小时。
 
 随后执行 `git clone`，地址从仓库详情页复制。
 
@@ -329,6 +356,8 @@ uv run --project server python scripts/verify_git_gateway.py
 | 发布后仍显示旧网页 | 公网 `release.json`、服务器 current、父目录挂载、缓存；不能只查看 dist 的构建时间 |
 | JS 404 或收到 HTML | 共享 assets 是否保留、Nginx assets location、首页引用；静态资源不应走 SPA fallback |
 | Git 弹用户名密码框 | GCM 是否安装 / 启用、域名 OAuth 配置、Desktop 设置是否保存；DevOps 兼容密码不能代替 OAuth |
+| 多分支 clone / fetch 报 `expected 'packfile'` | Git location 是否显式传 `HTTP_CONTENT_ENCODING`（`git-http-backend` 只在 `HTTP_CONTENT_ENCODING=gzip` 时解压请求体）；`fastcgi_pass_request_headers` 必须保持 `off`，不能用整体放开代替；`verify_git_gateway.py` 的多分支 clone 覆盖该路径 |
+| 无头机停在用户名 / 密码或 `unauthorized_client` | 用 `/setup-git.sh --headless`（或手工 `oauthAuthModes devicecode`）；服务端需为 `devops-gcm` 开放设备码，且不能沿用已废弃的 `oauthAuthenticationModes` 键 |
 | Git 401 | 缺失 / 失效 Token、授权过期或撤销；让 GCM 重新授权，不在日志输出 Token |
 | Git 403 | 账号状态、仓库成员关系、read / write scope、归档状态；全局 admin 不绕过 ACL |
 | 创建或 push 文件权限错误 | 两个容器 UID/GID 101、Git 卷同源、根目录权限 / 磁盘空间；不要改成全局 0777 |

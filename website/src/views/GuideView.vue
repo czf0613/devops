@@ -12,7 +12,10 @@ const download = `${origin}/res/devops-cli/${version}.tgz`
 const install = `npm install --global ${download}`
 const login = `devops auth login --hostname ${origin} --web`
 const setup = `devops auth setup-git --hostname ${origin} --desktop`
-const oauthConfigLines = [
+const setupSh = `curl -fsSL ${origin}/setup-git.sh | sh -s ${origin}`
+const setupPowerShell = `$env:DEVOPS_HOST='${origin}'; irm ${origin}/setup-git.ps1 -UseBasicParsing | iex`
+const helperCheck = `git config --get-all credential.${origin}.helper`
+const manualSetup = [
   `git config --global credential.${origin}.provider generic`,
   `git config --global credential.${origin}.oauthClientId devops-gcm`,
   `git config --global credential.${origin}.oauthAuthorizeEndpoint /oauth/authorize`,
@@ -21,9 +24,14 @@ const oauthConfigLines = [
   `git config --global credential.${origin}.oauthScopes "git:read git:write"`,
   `git config --global credential.${origin}.oauthDefaultUserName oauth2`,
   `git config --global credential.${origin}.oauthUseClientAuthHeader false`,
-]
-const helperReset = `git config --global --replace-all credential.${origin}.helper ""`
-const helperConfig = `git config --global --add credential.${origin}.helper manager`
+  `git config --global --replace-all credential.${origin}.helper ""`,
+  `git config --global --add credential.${origin}.helper manager`,
+].join('\n')
+const manualHeadless = [
+  `git config --global credential.${origin}.oauthDeviceEndpoint /oauth/device/code`,
+  `git config --global credential.${origin}.oauthAuthModes devicecode`,
+  'git config --global credential.credentialStore plaintext',
+].join('\n')
 const cliExamples = [
   { label: '登录状态', command: 'devops auth status' },
   { label: '仓库列表', command: 'devops repo list' },
@@ -48,8 +56,21 @@ async function copy(value: string) {
   <AppNotice v-model="notice" tone="success" placement="floating" />
   <AppNotice v-model="copyError" tone="error" placement="floating" />
   <div class="guide-grid">
-    <AppPanel title="01 · Git 网页授权（GCM）">
-      <p>DevOps 的 Git 只支持网页 OAuth 授权，没有用户名和密码可填。Git 客户端需要 GCM（Git Credential Manager）打开本站授权页；下面的配置不依赖 DevOps CLI。</p>
+    <AppPanel title="01 · Git 授权（GCM）">
+      <p>DevOps 的 Git 只能用 OAuth 授权：桌面环境打开浏览器完成授权，无桌面会话的服务器用设备码。没有可填的用户名和密码，也不需要 DevOps CLI。</p>
+      <h3>一键配置</h3>
+      <p>在本机执行下面的一条命令。脚本由本站发布，会检测系统与 GCM、清理本站旧的 credential helper、写入 OAuth 参数；无桌面会话时自动改用设备码。加 <code>--dry-run</code> 可以只查看将要执行的配置。</p>
+      <div class="command-list config-list">
+        <div class="command config-command">
+          <pre tabindex="0"><code>{{ setupSh }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制 macOS、Linux 和 Git Bash 一键配置命令" @click="copy(setupSh)">复制</AppButton>
+        </div>
+        <div class="command config-command">
+          <pre tabindex="0"><code>{{ setupPowerShell }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制 Windows PowerShell 一键配置命令" @click="copy(setupPowerShell)">复制</AppButton>
+        </div>
+      </div>
+      <p class="muted">第一条用于 macOS、Linux、WSL 和 Git Bash，第二条用于 Windows PowerShell。脚本只修改当前用户全局 Git 配置中本站域名的部分，不读取、不输出 Token；无法运行脚本时用文末的「手动配置」。</p>
       <h3>GitHub Desktop</h3>
       <ol class="guide-steps">
         <li>macOS：<strong>GitHub Desktop → Settings / Preferences → Advanced</strong>。Windows：<strong>File → Options → Advanced</strong>。</li>
@@ -63,38 +84,28 @@ async function copy(value: string) {
         </div>
         <figcaption>简易示意图，选项位置可能随 Desktop 版本略有变化。</figcaption>
       </figure>
-      <ol start="3" class="guide-steps"><li>在终端执行下面的「本站 OAuth 参数」一次，然后使用 Desktop 的 <strong>File → Clone Repository → URL</strong> 粘贴 HTTPS 克隆地址；首次拉取或推送时在打开的网页中登录并点击「允许访问」。</li></ol>
-      <h3>本站 OAuth 参数</h3>
-      <p>macOS、Windows 和 Linux 的终端都适用；域名按当前访问地址生成，逐条复制执行：</p>
-      <div class="command-list config-list">
-        <div v-for="(line, index) in oauthConfigLines" :key="line" class="command config-command">
-          <pre tabindex="0"><code>{{ line }}</code></pre>
-          <AppButton class="small" variant="secondary" :aria-label="`复制 Git OAuth 配置第 ${index + 1} 条`" @click="copy(line)">复制</AppButton>
-        </div>
-      </div>
-      <p class="muted">如果客户端弹出用户名 / 密码框，说明这些参数缺失或不完整；DevOps 没有可填的 Git 密码，取消后在终端重新执行一次即可。</p>
-      <h3>命令行 Git（可选）</h3>
-      <p>终端里 clone / push 还需要 GCM 本身可执行。先按系统确认 GCM：</p>
-      <ul class="guide-os">
-        <li><strong>Windows</strong>：Git for Windows 2.29+ 已自带 GCM，默认 helper 就是 <code>manager</code>。先运行 <code>git credential-manager --version</code> 确认；需要绝对路径时用 <code>where.exe git-credential-manager</code>（PowerShell / cmd）或 <code>command -v git-credential-manager</code>（Git Bash）。通常不需要另装。</li>
-        <li><strong>macOS</strong>：可执行 <code>brew install --cask git-credential-manager</code>；只有 GitHub Desktop 自带的 GCM 时，使用 <code>/Applications/GitHub Desktop.app/Contents/Resources/app/git/libexec/git-core/git-credential-manager</code>。</li>
-        <li><strong>Linux / WSL</strong>：用发行版包安装 GCM，确认 <code>git-credential-manager --version</code>。WSL 按 Linux 处理；要复用 Windows 的 GCM 需显式指向 <code>/mnt/c/...</code>，不能直接使用 Windows 的 <code>manager</code>。</li>
-      </ul>
-      <p>然后<strong>先清空</strong>本站已有的 helper，再把本站 helper 指向 GCM。下面两条在 PowerShell、cmd、Git Bash、macOS / Linux 终端中相同：</p>
-      <div class="command-list config-list">
+      <ol start="3" class="guide-steps"><li>执行上面的「一键配置」；只在 Desktop 中使用时可在命令末尾加 <code>--desktop</code>，它不改动命令行 Git 的 helper。然后 <strong>File → Clone Repository → URL</strong> 粘贴 HTTPS 克隆地址；首次拉取或推送时在打开的网页中登录并点击「允许访问」。</li></ol>
+      <h3>命令行 Git</h3>
+      <p>一键配置会把本站的 credential helper 指向 GCM：第一项为空、第二项是 GCM。可以这样核对：</p>
+      <div class="command"><pre tabindex="0"><code>{{ helperCheck }}</code></pre><AppButton class="small" variant="secondary" aria-label="复制 helper 核对命令" @click="copy(helperCheck)">复制</AppButton></div>
+      <p class="muted">为空说明脚本没找到 GCM：<strong>Windows</strong> 用 Git for Windows 2.29+ 自带的 <code>manager</code>（<code>git-credential-manager --version</code> 确认）；<strong>macOS</strong> 可执行 <code>brew install --cask git-credential-manager</code>；<strong>Linux / WSL</strong> 用发行版包安装，WSL 要复用 Windows 的 GCM 时显式指向 <code>/mnt/c/...</code>。只新增 helper 不够：系统级 helper（<code>osxkeychain</code>、<code>wincred</code>、<code>store</code>、<code>libsecret</code>）可能先返回旧凭据，所以要先写空值清掉本站继承项，脚本已经这样做。</p>
+      <h3>无桌面会话的服务器 / 容器</h3>
+      <p>没有 <code>DISPLAY</code> 的 Linux、构建机和容器里，脚本会自动写入设备码配置，也可以显式加 <code>--headless</code>。首次 <code>clone</code> 会在终端显示设备码，用另一台设备打开 <code>{{ origin }}/oauth/device</code> 输入代码确认；之后 30 天内无需重复授权。</p>
+      <p class="muted">Linux 无头模式把凭据保存在明文文件（权限 0600，root 可读）；执行脚本前设置 <code>GCM_CREDENTIAL_STORE</code> 可以改用其它存储，Windows 使用系统凭据库。若返回 <code>unauthorized_client</code>，说明服务器还没部署支持 Git 设备码的版本。</p>
+      <details class="manual-config">
+        <summary>手动配置（无法运行脚本时）</summary>
         <div class="command config-command">
-          <pre tabindex="0"><code>{{ helperReset }}</code></pre>
-          <AppButton class="small" variant="secondary" aria-label="复制清空 Git helper 配置命令" @click="copy(helperReset)">复制</AppButton>
+          <pre tabindex="0"><code>{{ manualSetup }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制手动 Git OAuth 配置命令" @click="copy(manualSetup)">复制</AppButton>
         </div>
+        <p class="muted">上面的 helper 用 <code>manager</code>；只有 GitHub Desktop 自带 GCM 的 macOS 要换成它的绝对路径并保留 <code>!"..."</code> 引号。Windows PowerShell 5.1 会丢弃空字符串参数，重置那一行改用 <code>git config --global --unset-all credential.{{ origin }}.helper</code>（首次没有该键时报错可忽略）。无头机再追加：</p>
         <div class="command config-command">
-          <pre tabindex="0"><code>{{ helperConfig }}</code></pre>
-          <AppButton class="small" variant="secondary" aria-label="复制 Git helper 配置命令" @click="copy(helperConfig)">复制</AppButton>
+          <pre tabindex="0"><code>{{ manualHeadless }}</code></pre>
+          <AppButton class="small" variant="secondary" aria-label="复制无头机 Git OAuth 配置命令" @click="copy(manualHeadless)">复制</AppButton>
         </div>
-      </div>
-      <p class="muted">只添加 <code>manager</code> 不够：系统级 helper 可能先返回旧凭据（macOS 的 <code>osxkeychain</code>、旧版 Windows 的 <code>wincred</code> / <code>store</code>、Linux 的 <code>libsecret</code> 等），Git 拿到凭据后就不再询问 GCM。空值 <code>--replace-all</code> 会清掉本站继承的 helper，其他域名不受影响。</p>
-      <p class="muted">Windows 一般不需要找 Desktop 的 GCM：Git for Windows 自带的 <code>manager</code> 已足够。若确实只有 Desktop 自带 GCM，它在 <code>%LOCALAPPDATA%\GitHubDesktop\app-&lt;版本&gt;\resources\app\git\...</code>，路径随版本变化，可在该目录下查找 <code>git-credential-manager.exe</code>，不要照抄 macOS 的 <code>/Applications</code> 路径。Windows 可在「凭据管理器 → Windows 凭据」查看 <code>git:https://…</code> 条目；不要删除 <code>refresh_token</code> 条目，否则需要重新网页授权。macOS 若只有 Desktop 自带 GCM，上面的 <code>manager</code> 要换成该绝对路径，并保留 <code>!"…"</code> 的双引号。</p>
-      <p>已安装 DevOps CLI 时，也可以用 <code>{{ setup }}</code> 自动写入上面的 OAuth 参数；它会保留 Desktop 的 helper 设置。命令行 Git 使用 CLI 时，执行不带 <code>--desktop</code> 的 <code>devops auth setup-git --hostname {{ origin }}</code>，它会清空本站 helper 并写入 GCM。</p>
-      <p>DevOps 不使用网站密码作为 Git 密码。授权可在「账号安全 → Git / CLI 客户端授权」中撤销。GCM 会缓存 access token；本站让 Git 的 access token 与 30 天授权同寿命，并在 Git / LFS 操作时按天续期，超过 30 天未使用才需要重新网页授权。</p>
+        <p class="muted">参数缺失或不完整时客户端会弹出用户名 / 密码框；DevOps 没有可填的 Git 密码，取消后重新执行一次即可。</p>
+      </details>
+      <p class="muted">已安装 DevOps CLI 时也可以用 <code>{{ setup }}</code> 写入同样的 OAuth 参数。DevOps 不使用网站密码作为 Git 密码；授权可在「账号安全 → Git / CLI 客户端授权」中撤销。GCM 会缓存 access token，本站让 Git 的 access token 与 30 天授权同寿命，并在 Git / LFS 操作时按天续期，超过 30 天未使用才需要重新授权。</p>
       <a href="https://github.com/desktop/desktop/blob/release-3.6.6/docs/integrations/gitlab.md" target="_blank" rel="noopener noreferrer">GitHub Desktop 官方 GCM 设置说明 ↗</a>
     </AppPanel>
     <AppPanel title="02 · 安装 DevOps CLI">
@@ -148,6 +159,10 @@ async function copy(value: string) {
 .command pre { flex: 1; min-width: 0; max-width: none; margin: 0; padding: 0; border: 0; background: transparent; white-space: pre; overflow-x: auto; line-height: 1.7; }
 .command > .button { flex-shrink: 0; }
 .command-list { display: grid; gap: 8px; }
+.manual-config { margin: 20px 0 8px; }
+.manual-config summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.manual-config summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.manual-config .command { margin-top: 10px; }
 .config-command pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .desktop-diagram { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin: 20px 0; }
 .diagram-title { background: #eff2f7; padding: 12px; font-size: 12px; color: #536078; }

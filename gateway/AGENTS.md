@@ -18,6 +18,6 @@
 - 保留上传缓冲和容量限制；改变大文件 / chunked 行为需真实 Git 验证。CGI 或 Nginx 任一子进程退出，容器必须退出让 Docker 重启。
 - 容器健康包括网站和 CGI 存活；部署验收还需要 API readiness、实际 release 和关键请求验证。
 
-修改 Nginx / Dockerfile / start.sh / Git OAuth 时构建当前两份镜像，再运行 `verify_git_gateway.py`，不能仅依赖 `nginx -t`。客户端配置脚本修改全局 Git 设置，运行前确认本次范围；`--desktop` 不替用户开启 Desktop 的 GCM 选项。
+修改 Nginx / Dockerfile / start.sh / Git OAuth 时构建当前两份镜像，再运行 `verify_git_gateway.py`，不能仅依赖 `nginx -t`。客户端配置脚本修改全局 Git 设置，运行前确认本次范围；`--desktop` 不替用户开启 Desktop 的 GCM 选项。 Git CGI 的请求体压缩必须显式转发：保持 `fastcgi_pass_request_headers off`，单独设置 `HTTP_CONTENT_ENCODING`；不要整体放开请求头（客户端可伪造 `HTTP_REMOTE_USER`）。不要删除 `GIT_PROTOCOL` 转发。客户端配置以 `website/public/setup-git.sh` 为唯一实现，`configure-gcm.sh` 只做封装。
 
 - `refs/devops/` 是服务端 PR 快照与合并恢复引用，客户端不得写入。post-receive 只记录内部鉴权身份及分支更新到原子回执，不能执行仓库代码或阻塞等待冲突检测；保持 worker 同 UID / 挂载。

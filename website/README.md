@@ -1,6 +1,6 @@
 # DevOps 网站
 
-侧栏「使用指南」路由 `/guide` 包含 GitHub Desktop 的 GCM 开关示意图、按当前 origin 生成的 OAuth 配置与 CLI tarball 安装命令。`OAuthConsentView` 同时显示 GCM / CLI 对应 scopes；`OAuthDeviceView` 要求用户先核对设备码，再通过原有 Cookie + CSRF API 决定是否授权。`GitAuthorizationList` 统一管理两种客户端授权，撤销不删除历史。
+侧栏「使用指南」路由 `/guide` 包含 GitHub Desktop 的 GCM 开关示意图、按当前 origin 生成的一键配置命令（`/setup-git.sh`、`/setup-git.ps1`）、无头机设备码说明、折叠的手动配置与 CLI tarball 安装命令。`OAuthConsentView` 同时显示 GCM / CLI 对应 scopes；`OAuthDeviceView` 要求用户先核对设备码，再通过原有 Cookie + CSRF API 决定是否授权。`GitAuthorizationList` 统一管理两种客户端授权，撤销不删除历史。
 
 Vue 3、Vue Router、TypeScript、Vite；Vitest + Vue Test Utils + jsdom。网站只调用同源 API，不直接连接数据库。开始修改前阅读 [AGENTS.md](AGENTS.md)；功能与后端规则见 [DevOps README](../README.md)，文件导航见 [CODEMAP.md](../CODEMAP.md)。
 
@@ -23,6 +23,8 @@ pnpm --dir website preview
 ```
 
 `build` 已包含 `vue-tsc -b`，产物位于 `dist/`。`preview` 是本机 `127.0.0.1:4188` 的构建预览工具，不作为生产部署方式。当前没有单独的 ESLint / Prettier 脚本，不要记录不存在的检查命令。
+
+`public/` 下除图标外还有客户端 Git 配置脚本 `setup-git.sh` / `setup-git.ps1`：它们原样进入 `dist/`，由 Gateway 用精确 location 提供为 `/setup-git.sh`、`/setup-git.ps1`，文件缺失返回 404 而不是 SPA HTML。脚本必须保持 POSIX sh / PowerShell 5.1 兼容，只写当前用户全局配置的 `credential.<origin>.*`（无头机额外 `credential.credentialStore`），不得读取、输出或保存 Token；修改后运行 `server/tests/test_git_setup_scripts.py`。脚本随网站 release 原子切换，回滚网站会同时回滚脚本。
 
 ## 路由和状态
 
@@ -178,4 +180,4 @@ Registry 管理的绑定、解绑、整组删除与 GC 均使用该流程。删�
 
 Docker 登录令牌可选永久有效，显示风险提示并要求勾选确认；选择不同期限、创建成功或切换账号会清除确认状态。列表将空到期时间显示为“永久有效”，保留撤销入口。
 
-使用指南的 GitHub Desktop 与 CLI 卡片在同一网格行等高；Docker Registry 部分占整行，只说明账号安全中的令牌准备和原生 `docker login`。每条命令独立展示和复制，长命令保持单行、局部横向滚动，命令与复制按钮垂直居中；复制反馈使用浮层。管理员成员表格将操作列放在姓名之后，普通成员和仓库管理员可编辑 / 移除；拥有者行明确显示移交入口及所有权权限说明，仅有拥有者时显示添加成员引导。测试见 `registry.test.ts`、`guide.test.ts`、`repository-admin.test.ts`。
+使用指南的 GitHub Desktop 与 CLI 卡片在同一网格行等高；Docker Registry 部分占整行，只说明账号安全中的令牌准备和原生 `docker login`。每条命令独立展示和复制，长命令保持单行、局部横向滚动，命令与复制按钮垂直居中；复制反馈使用浮层。Git 一键配置脚本随网站发布，无头机说明只能引导设备码，不能把浏览器回调写成通用方案。管理员成员表格将操作列放在姓名之后，普通成员和仓库管理员可编辑 / 移除；拥有者行明确显示移交入口及所有权权限说明，仅有拥有者时显示添加成员引导。测试见 `registry.test.ts`、`guide.test.ts`、`repository-admin.test.ts`。

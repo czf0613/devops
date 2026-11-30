@@ -30,7 +30,7 @@ async function decide(approve: boolean) {
 }
 </script>
 <template>
-  <div class="page-heading"><p class="eyebrow">DEVICE AUTHORIZATION</p><h1>连接 DevOps CLI</h1><p>核对终端中显示的设备代码，再授权这台设备。</p></div>
+  <div class="page-heading"><p class="eyebrow">DEVICE AUTHORIZATION</p><h1>连接{{ request?.client_name === 'DevOps CLI' ? ' DevOps CLI' : ' Git 客户端' }}</h1><p>核对终端中显示的设备代码，再授权这台设备。</p></div>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
   <AppNotice v-if="complete" tone="success" :duration="0">已处理，请返回终端查看结果。可以关闭此页面。</AppNotice>
   <AppPanel v-else title="确认设备" class="compact-form">
@@ -43,6 +43,8 @@ async function decide(approve: boolean) {
       <h2>{{ code.toUpperCase() }}</h2>
       <p>仅授权你刚刚主动启动的 {{ request.client_name }}。不要输入别人发给你的设备代码。</p>
       <ul>
+        <li v-if="request.scope.includes('git:read')">读取仓库：clone、fetch、pull</li>
+        <li v-if="request.scope.includes('git:write')">写入仓库：push</li>
         <li v-if="request.scope.includes('api:read')">读取你有权限的仓库、Issue 和 Pull request</li>
         <li v-if="request.scope.includes('api:write')">按你的仓库权限创建、编辑和管理协作内容</li>
       </ul>

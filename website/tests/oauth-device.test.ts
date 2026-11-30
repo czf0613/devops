@@ -50,3 +50,17 @@ it('never offers approval for an invalid or expired code', async () => {
   expect(wrapper.text()).not.toContain('允许访问')
   expect(api).toHaveBeenCalledTimes(1)
 })
+
+it('shows Git scope wording and the Git client name for a GCM device request', async () => {
+  vi.mocked(api).mockResolvedValueOnce({
+    client_name: 'Git Credential Manager',
+    scope: ['git:read', 'git:write'],
+  })
+  const wrapper = await page()
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+  expect(wrapper.get('h1').text()).toBe('连接 Git 客户端')
+  expect(wrapper.text()).toContain('clone、fetch、pull')
+  expect(wrapper.text()).toContain('push')
+  expect(wrapper.text()).not.toContain('按你的仓库权限创建')
+})

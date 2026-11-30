@@ -446,8 +446,6 @@ def cli_identity(actor: RepositoryAuthenticated):
 @router.post("/oauth/device/code", dependencies=[Depends(enabled)])
 def device_code(request: Request, values: FormValues, db: Database):
     validate_client(values)
-    if values["client_id"] != "devops-cli":
-        raise OAuthError("unauthorized_client")
     scope = validate_scope(values)
     limit_start(request)
     device = secrets.token_urlsafe(48)
@@ -507,6 +505,11 @@ def device_details(code: str, request: Request, actor: Authenticated, db: Databa
     }
 
 
+def device_audit(client_id: str, event: str) -> str:
+    # Git clients and the CLI share the device flow; keep the two audit trails apart.
+    return ("git_oauth." if client_id == CLIENT_ID else "cli_oauth.") + event
+
+
 @router.post("/api/oauth/device-requests/{code}/decision", dependencies=[Depends(enabled)])
 def device_decide(code: str, body: Decision, request: Request, actor: Authenticated, db: Database):
     pending = device_request(request, db, code)
@@ -516,7 +519,7 @@ def device_decide(code: str, body: Decision, request: Request, actor: Authentica
     audit(
         db,
         request,
-        "cli_oauth.approve" if body.approve else "cli_oauth.deny",
+        device_audit(pending.client_id, "approve" if body.approve else "deny"),
         actor_id=actor.user.id,
     )
     return {"ok": True}
@@ -565,7 +568,7 @@ def exchange_device(request: Request, values: dict[str, str], db: Database):
     audit(
         db,
         request,
-        "cli_oauth.created",
+        device_audit(grant.client_id, "created"),
         actor_id=grant.user_id,
         target_type="git_oauth_grant",
         target_id=grant.id,
