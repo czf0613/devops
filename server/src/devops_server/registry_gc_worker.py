@@ -9,6 +9,7 @@ import logging
 import os
 import re
 import selectors
+import shutil
 import signal
 import subprocess
 import time
@@ -23,6 +24,7 @@ from devops_server import registry_gc_service as service
 from devops_server.config import get_connections
 from devops_server.config_store import load_settings
 from devops_server.database import build_engine
+from devops_server.models import AuditEvent
 from devops_server.registry_client import RegistryClient
 from devops_server.registry_gc_health import HEARTBEAT
 from devops_server.registry_models import RegistryGCRun, RegistryNamespace
@@ -32,6 +34,11 @@ CONFIG = Path("/etc/distribution/config.yml")
 BINARY = "/usr/local/bin/registry"
 LOG = logging.getLogger("devops.registry_gc")
 SUMMARY = re.compile(r"^(\d+) blobs marked, (\d+) blobs and (\d+) manifests eligible for deletion$")
+# Remove image repositories that lost their last tag. Untagged repositories are
+# already unreachable by tag; blobs stay behind for the shared store, and only the
+# repository directory (its links and untagged revisions) is dropped.
+PRUNE_INTERVAL = 600
+PRUNE_GRACE = 3600
 
 
 class GCError(Exception):
@@ -261,6 +268,92 @@ def run_one(engine, root=ROOT, config=CONFIG):
         return True
 
 
+def image_directories(root):
+    """Yield leaf repository directories; image paths themselves may contain slashes."""
+    base = root / "repositories"
+    if not base.is_dir():
+        return
+    for path in sorted(base.rglob("*")):
+        if path.is_dir() and ((path / "_manifests").is_dir() or (path / "_layers").is_dir()):
+            yield path
+
+
+def idle(path, grace, now):
+    """Only prune a repository that kept no tag, no upload and no recent write."""
+    tags = path / "_manifests" / "tags"
+    try:
+        if not tags.is_dir() or any(tags.iterdir()):
+            return False
+        uploads = path / "_uploads"
+        if uploads.is_dir() and any(uploads.iterdir()):
+            return False
+        newest = path.stat().st_mtime
+        for child in path.rglob("*"):
+            newest = max(newest, child.stat().st_mtime)
+    except OSError:
+        return False
+    return now - newest >= grace
+
+
+def prune(root=ROOT):
+    """Drop repositories that lost their last tag.
+
+    Distribution has no repository-delete API and its catalog follows the storage
+    tree, so an image keeps showing up after its tags are gone. Only the repository
+    directory (tag links, untagged revisions, layer links, uploads) is removed;
+    `blobs/` is shared by other images and is never touched here. The directory is
+    renamed into a quarantine first so it is never deleted half-way, and the same
+    lock as GC and deployment keeps maintenance runs from overlapping.
+    """
+    base = root / "repositories"
+    if not base.is_dir():
+        return []
+    with (root / ".gc.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return []
+        quarantine = root / ".prune"
+        shutil.rmtree(quarantine, ignore_errors=True)  # leftovers of an interrupted run
+        quarantine.mkdir(exist_ok=True)
+        names, now = [], time.time()
+        for path in list(image_directories(root)):
+            if not idle(path, PRUNE_GRACE, now):
+                continue
+            try:
+                # Re-check right before the move: a push may have tagged it meanwhile.
+                if any((path / "_manifests" / "tags").iterdir()):
+                    continue
+                os.rename(path, quarantine / f"{time.time_ns()}")
+            except OSError:
+                continue
+            names.append(path.relative_to(base).as_posix())
+            parent = path.parent
+            while parent != base:
+                try:
+                    parent.rmdir()
+                except OSError:
+                    break
+                parent = parent.parent
+        shutil.rmtree(quarantine, ignore_errors=True)
+        return names
+
+
+def record_pruned(engine, names):
+    if not names:
+        return
+    with Session(engine) as db, db.begin():
+        for name in names:
+            db.add(
+                AuditEvent(
+                    action="registry.untagged_pruned",
+                    target_type="registry_image",
+                    result="success",
+                    details={"image": name},
+                )
+            )
+
+
 def main():
     def stop(*_):
         raise SystemExit(0)
@@ -273,10 +366,17 @@ def main():
         if not settings.registry_enabled or not ROOT.is_dir() or not CONFIG.is_file():
             raise SystemExit("Registry GC storage or configuration is unavailable")
         (ROOT / "data").mkdir(exist_ok=True)
+        last_prune = 0.0
         while True:
             try:
                 pulse(engine)
                 run_one(engine)
+                if time.monotonic() - last_prune >= PRUNE_INTERVAL:
+                    pruned = prune(ROOT)
+                    record_pruned(engine, pruned)
+                    last_prune = time.monotonic()
+                    if pruned:
+                        LOG.info("Pruned %d untagged repositories", len(pruned))
             except SQLAlchemyError, OSError:
                 # A failed DB write leaves the job interrupted; the next claim records failure.
                 LOG.warning("Registry GC storage unavailable; no automatic GC retry")

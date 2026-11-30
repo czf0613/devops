@@ -229,7 +229,7 @@ server / website / CLI 分别由 `server/pyproject.toml`、`website/package.json
 
 ## Registry 空间回收
 
-`RegistryAdminView` → `RegistryGCPanel` → `registry_admin.py /gc`：管理员 Cookie / CSRF、维护确认、活动任务互斥、分页历史。`registry_gc_service.py` 处理权限重检、启动时限和审计；`registry_gc_worker.py` 持有存储 / 部署共享锁，使用镜像内固定官方二进制预检再回收，`registry_gc_health.py` 提供依赖轻量的心跳探针。`registry_gc_worker` / `registry_gc_runs` 表由 `0014_registry_gc` 创建，该迁移同时删除旧项目限定令牌及 scope 列。部署 `registry-gc` 与 server 同镜像，仅前者挂载 Registry 数据。验证入口：`test_registry_gc.py`、`test_migrations.py`、`test_deploy.py`、`registry-gc.test.ts` 和真实 `verify_registry_gc.py`。
+`RegistryAdminView` → `RegistryGCPanel` → `registry_admin.py /gc`：管理员 Cookie / CSRF、维护确认、活动任务互斥、分页历史。`registry_gc_service.py` 处理权限重检、启动时限和审计；`registry_gc_worker.py` 持有存储 / 部署共享锁，使用镜像内固定官方二进制预检再回收；同一进程的 `prune` 每 10 分钟清掉零标签镜像仓库目录（不碰 blob，验证 `test_registry_prune.py`），`registry_gc_health.py` 提供依赖轻量的心跳探针。`registry_gc_worker` / `registry_gc_runs` 表由 `0014_registry_gc` 创建，该迁移同时删除旧项目限定令牌及 scope 列。部署 `registry-gc` 与 server 同镜像，仅前者挂载 Registry 数据。验证入口：`test_registry_gc.py`、`test_migrations.py`、`test_deploy.py`、`registry-gc.test.ts` 和真实 `verify_registry_gc.py`。
 
 
 ## 管理操作与逐次邮箱验证

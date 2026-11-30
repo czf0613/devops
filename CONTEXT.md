@@ -635,3 +635,10 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 发布：`make website-deploy` 上线 release `20261130T155044Z-59d7858-2064d9`（提交 `59d7858`），`/release.json` 与之一致，readiness 正常；`/setup-git.sh` sha256 `3595cdcc…` 与仓库文件一致。
 - 发布后核对（临时 HOME 跑线上脚本）：只有 `store` 的链仍告警；“空值 + store”不告警；`--helper` 写出 `["", <GitHub Desktop 内置 GCM>]` 且不告警；线上 GuideView chunk 含 `replace-all` 与 `每个 helper` 文案。
 - 现场修复：本机把本站 helper 改为“空值 + store”后，一次触发 approve 的 `git ls-remote` 不再产生钥匙串条目；Docker 侧条目已在排查中删除，需要重新 `docker login`。
+
+## 2026-12-01：常驻 worker 清理零标签镜像仓库
+
+- 现象：镜像的最后一个标签删除后，页面仍以「暂无标签」列出该镜像名。根因是 Distribution 没有删除仓库的 API，`DELETE manifest` 只移除标签 / revision，而 `_catalog` 按存储目录遍历，所以仓库目录在就仍然列出；GC 只回收未被引用的 blob，不删目录。
+- 处理：`registry_gc_worker` 增加 `prune()`，每 10 分钟扫描 `repositories/` 下的镜像目录；只有「无标签、无在途 `_uploads`、1 小时无写入」的目录才整体 rename 到 `.prune/` 再删除，写 `registry.untagged_pruned` 审计。`blobs/` 不参与，其它镜像共享的层不受引用影响；有标签的镜像（含索引引用的子 manifest）不会被选中。该清理与 GC、部署共用 `.gc.lock`，不需要维护窗口。
+- 设计取舍：不新增配置 key（`Settings` 全量校验会要求已有数据库补齐新键），清理策略用模块常量；`_uploads` 有残留时跳过，等 Distribution 的上传清理后再处理。仍需维护窗口的只有 blob GC。
+- 验证：`test_registry_prune.py` 6 项（只删零标签目录、保留有标签 / 近期 / 上传中仓库、遵守 `.gc.lock`、嵌套镜像路径与空父目录、隔离区残留、审计）；`test_registry.py` / `test_registry_gc.py` / `test_registry_prune.py` 共 66 项、全量后端套件与 Ruff 通过。
