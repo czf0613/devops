@@ -112,6 +112,43 @@ def test_helper_path_with_spaces_is_quoted_for_git(tmp_path):
     assert values(env, f"credential.{SITE}.helper") == ["", f'!"{gcm}"']
 
 
+def test_osxkeychain_inheritance_warns_about_docker_login(tmp_path):
+    _, env = environment(tmp_path)
+    Path(env["GIT_CONFIG_GLOBAL"]).write_text("[credential]\n\thelper = osxkeychain\n")
+    result = subprocess.run(
+        ["sh", str(SCRIPT), "--desktop", SITE], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    # Still no per-host helper: the macOS system default would take over.
+    assert values(env, f"credential.{SITE}.helper") == []
+    assert "osxkeychain" in result.stderr
+    assert "docker login" in result.stderr
+    assert f"git config --global credential.{SITE}.helper store" in result.stderr
+
+
+def test_per_host_helper_silences_the_osxkeychain_warning(tmp_path):
+    _, env = environment(tmp_path)
+    Path(env["GIT_CONFIG_GLOBAL"]).write_text(
+        f'[credential]\n\thelper = osxkeychain\n[credential "{SITE}"]\n\thelper = store\n'
+    )
+    result = subprocess.run(
+        ["sh", str(SCRIPT), "--desktop", SITE], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert values(env, f"credential.{SITE}.helper") == ["store"]
+    assert "osxkeychain" not in result.stderr
+
+
+def test_written_helper_silences_the_osxkeychain_warning(tmp_path):
+    _, env = environment(tmp_path)
+    Path(env["GIT_CONFIG_GLOBAL"]).write_text("[credential]\n\thelper = osxkeychain\n")
+    result = subprocess.run(
+        ["sh", str(SCRIPT), "--headless", SITE], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert "osxkeychain" not in result.stderr
+
+
 def test_site_address_must_be_an_origin(tmp_path):
     for argument in (f"{SITE}/git", f"{SITE}?next=1", "devops.test"):
         result, _, env = run_script(tmp_path, "--headless", argument)

@@ -613,3 +613,12 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 生产仓库均为私有，未用真实凭据在生产执行多分支 clone；gzip 路径由本地完整网关集成覆盖。设备码授权仍需在一台真实无头机上人工完成首次批准。
 - 限制：`setup-git.ps1` 只有静态审查和 Python 侧断言，本机没有 Windows PowerShell 执行环境；部署前应在 Windows 上跑一次 `-DryRun`。真实无头机的设备码授权也要在部署后人工验收。
 - 发布注意：`nginx.conf` 打进 Gateway 镜像，gzip 修复必须先重建 Gateway；设备码依赖新 server，网站一键命令应在 server 发布后再上线。部署后仍需在真实无头机完成一次设备码授权验收。
+
+## 2026-11-30：macOS 钥匙串 helper 与 Docker 凭据冲突
+
+- 现象：macOS 机器完成一次本站 Git OAuth 授权后，`docker login devops.kevinc.ltd` 的凭据消失，`docker pull` 要求重新登录；GitHub Desktop 中的 Docker Hub 登录态是另一回事。
+- 根因：Apple Git 在 `/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig` 里默认 `credential.helper = osxkeychain`。它和 Docker 的 `credsStore` 都把凭据写成钥匙串 *internet password*，只按 host + port + protocol 索引，读取时不按 account 过滤。Git 授权把条目改写成 `acct=oauth2` + Git OAuth token，Docker 的 `czf` + `dr_` 令牌条目被顶掉；条目 ACL 只信任 Git 的 helper，Docker 读取时还会弹钥匙串授权框。
+- 触发条件：`setup-git.sh` 在 macOS 默认桌面模式，`--desktop` 的 `skip_helper=true` 只写 OAuth 参数、不写本站 helper；本站一旦没有 URL 专属 helper，Git 就落回系统 `osxkeychain`。
+- 修复：脚本在“没有写入本站 helper 且会继承 `osxkeychain`”时告警，给出 `--helper`（GCM 用 `git:<host>` 通用条目，不冲突）与 `credential.<origin>.helper store` 两条出路；摘要的凭据行不再把未改动 helper 误报成 GCM。Guide 第 01 节与 `gateway/README.md` 记录冲突面和排查命令（`docker-credential-desktop list`、`security find-internet-password -s <host>`）。
+- 验证：`test_git_setup_scripts.py` 12 项通过（新增继承告警、per-host helper 已存在、已写 helper 三条路径）；website 158 项与生产构建通过；Ruff 通过；本机对 `https://example.invalid` 跑 `--dry-run --desktop` 命中真实 Xcode 系统配置并告警，对已配置 `store` 的本站域名不告警。
+- 现场处理：`security delete-internet-password -s devops.kevinc.ltd -a oauth2` 删除被改写的条目后重新 `docker login`，`docker-credential-desktop list` 恢复该 registry；Git 侧保持 `credential.https://devops.kevinc.ltd.helper=store`，`git ls-remote` / `push --dry-run` 复测正常。

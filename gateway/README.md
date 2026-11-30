@@ -206,7 +206,9 @@ Desktop 启用上述选项后会调用其自带的 GCM，因此不要求终端�
 
 注意本机不要同时保留手动写的 `credential.https://devops.kevinc.ltd.provider` 之类残缺配置：只写 `provider = generic` 而没有 OAuth 端点时，GCM 会退化成用户名密码框。旧版 `devops auth setup-git` 命令仍可写入同样的桌面参数，但不会处理设备码。
 
-系统级 helper 不能只靠新增本站 helper 覆盖：macOS 常见 `osxkeychain`，旧版 Windows 可能是 `wincred` / `store`，Linux 可能是 `libsecret`。Git 拿到系统 helper 的旧凭据后就不再询问 GCM；脚本先写空值重置本站 helper，再添加 GCM；手工配置时也必须先执行 `git config --global --replace-all credential.<origin>.helper ""`。Windows 的 Git for Windows 2.29+ 自带 GCM，默认 helper 为 `manager`；GitHub Desktop 自带的 GCM 在 `%LOCALAPPDATA%\GitHubDesktop\app-<版本>\resources\app\git\...`，路径随版本变化，不要写死；WSL 需显式指向 `/mnt/c/...`，不能直接使用 Windows 的 `manager`。
+系统级 helper 不能只靠新增本站 helper 覆盖：macOS 常见 `osxkeychain`，旧版 Windows 可能是 `wincred` / `store`，Linux 可能是 `libsecret`。Git 拿到系统 helper 的旧凭据后就不再询问 GCM；脚本先写空值重置本站 helper，再添加 GCM；手工配置时也必须先执行 `git config --global --replace-all credential.<origin>.helper ""`。
+
+macOS 还有第二个坑：系统自带 Git 在 `/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig` 里默认 `credential.helper = osxkeychain`，它和 Docker 的 `credsStore` 都把凭据存成钥匙串的 *internet password* 条目，只按 host + port + protocol 索引。对同一主机授权一次 Git，就会把 `docker login` 的条目替换成 Git 的 OAuth 凭据（用户名 `oauth2`），Docker 随后表现为掉登录或反复要求密码。排查用 `docker-credential-desktop list`（该 registry 消失）与 `security find-internet-password -s <host>`（`acct` 变成 `oauth2`）；修复是删掉该条目后重新 `docker login`，并让本站域名改用 GCM（`git:<host>` 通用条目，不冲突）或 `credential.<origin>.helper = store`。`--desktop` / `--no-helper` 不写 helper，脚本在检测到会继承 `osxkeychain` 时会告警。Windows 的 Git for Windows 2.29+ 自带 GCM，默认 helper 为 `manager`；GitHub Desktop 自带的 GCM 在 `%LOCALAPPDATA%\GitHubDesktop\app-<版本>\resources\app\git\...`，路径随版本变化，不要写死；WSL 需显式指向 `/mnt/c/...`，不能直接使用 Windows 的 `manager`。
 
 ### 无桌面会话的服务器 / 构建机
 

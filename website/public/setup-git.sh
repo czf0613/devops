@@ -197,6 +197,28 @@ elif [ "$skip_helper" = true ]; then
     printf '提示: 已跳过 credential helper（--desktop / --no-helper）。\n'
 fi
 
+# macOS 自带 Git 在系统配置里默认 credential.helper=osxkeychain。它把凭据存成
+# 钥匙串的 internet password 条目（按 host + port + protocol 索引），而 Docker 的
+# credsStore 读的正是同一个槽位：对同一主机授权一次 Git，就可能顶掉 docker login。
+# 只在没有写入本站 helper（因此继承系统 helper）时提示，不替用户更换存储方式。
+if [ -z "$helper" ]; then
+    own_helpers=$(git config --get-all "$prefix.helper" 2>/dev/null || true)
+    case $own_helpers in
+        *[![:space:]]*) ;;
+        *)
+            case $(git config --get-all credential.helper 2>/dev/null || true) in
+                *osxkeychain*)
+                    warn '检测到继承的 osxkeychain helper（macOS 自带 Git 的默认值）。'
+                    warn '它和 Docker 的 credsStore 共用钥匙串的网站密码条目：'
+                    warn '本站 Git 授权一次就可能把 docker login 顶掉，需要重新登录。'
+                    warn '  装好 GCM 后重跑: setup-git.sh --helper'
+                    warn "  或改用明文文件: git config --global $prefix.helper store"
+                    ;;
+            esac
+            ;;
+    esac
+fi
+
 if [ "$dry_run" = true ]; then
     printf '\n--dry-run：以上命令未执行。\n'
     exit 0
@@ -214,8 +236,10 @@ else
 fi
 if [ "$plaintext" = true ]; then
     store_label='明文文件（权限 0600）'
-else
+elif [ -n "$helper" ]; then
     store_label='GCM 默认（系统凭据库）'
+else
+    store_label='未改动（沿用现有 helper）'
 fi
 
 printf '\nDevOps Git 配置完成：\n'

@@ -23,6 +23,9 @@ it('explains Registry token preparation and login with the current username and 
   expect(wrapper.text()).toContain('Linux / WSL')
   expect(wrapper.text()).toContain('无桌面会话')
   expect(wrapper.text()).toContain('--dry-run')
+  expect(wrapper.text()).toContain('osxkeychain')
+  expect(wrapper.text()).toContain('docker login')
+  expect(wrapper.text()).toContain(`credential.${window.location.origin}.helper store`)
   expect(wrapper.get('.registry-guide').findAll('.command')).toHaveLength(1)
   const host = window.location.host
   await wrapper.get('[aria-label="复制 Docker 登录命令"]').trigger('click'); await flushPromises()
