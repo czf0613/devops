@@ -17,7 +17,7 @@ DIGEST = "a" * 64
 
 
 def repository(root, name, *, tags=(), uploads=(), age=worker.PRUNE_GRACE + 60):
-    base = root / "repositories" / name
+    base = root / "data" / "docker" / "registry" / "v2" / "repositories" / name
     (base / "_manifests" / "tags").mkdir(parents=True)
     (base / "_manifests" / "revisions" / "sha256" / DIGEST).mkdir(parents=True)
     (base / "_manifests" / "revisions" / "sha256" / DIGEST / "link").write_text(DIGEST)
@@ -38,7 +38,18 @@ def repository(root, name, *, tags=(), uploads=(), age=worker.PRUNE_GRACE + 60):
 
 
 def test_prune_drops_only_the_untagged_repository_directory(tmp_path):
-    blob = tmp_path / "blobs" / "sha256" / "aa" / DIGEST / "data"
+    blob = (
+        tmp_path
+        / "data"
+        / "docker"
+        / "registry"
+        / "v2"
+        / "blobs"
+        / "sha256"
+        / "aa"
+        / DIGEST
+        / "data"
+    )
     blob.parent.mkdir(parents=True)
     blob.write_text("shared layer")
     shared = repository(tmp_path, "example/app")
@@ -46,7 +57,7 @@ def test_prune_drops_only_the_untagged_repository_directory(tmp_path):
     assert worker.prune(tmp_path) == ["example/app"]
     assert not shared.exists()
     assert blob.read_text() == "shared layer"
-    assert not (tmp_path / ".prune").exists()
+    assert not (tmp_path / "data" / "docker" / "registry" / "v2" / ".prune").exists()
 
 
 def test_prune_keeps_tagged_recent_and_uploading_repositories(tmp_path):
@@ -63,24 +74,28 @@ def test_prune_respects_the_storage_lock(tmp_path):
     with (tmp_path / ".gc.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         assert worker.prune(tmp_path) == []
-    assert (tmp_path / "repositories" / "example" / "app").is_dir()
+    assert (
+        tmp_path / "data" / "docker" / "registry" / "v2" / "repositories" / "example" / "app"
+    ).is_dir()
 
 
 def test_prune_walks_nested_image_paths_and_removes_empty_parents(tmp_path):
     repository(tmp_path, "example/nested/app")
 
     assert worker.prune(tmp_path) == ["example/nested/app"]
-    assert not (tmp_path / "repositories" / "example").exists()
+    assert not (
+        tmp_path / "data" / "docker" / "registry" / "v2" / "repositories" / "example"
+    ).exists()
 
 
 def test_prune_clears_a_leftover_quarantine(tmp_path):
     repository(tmp_path, "example/app")
-    stale = tmp_path / ".prune" / "stale"
+    stale = tmp_path / "data" / "docker" / "registry" / "v2" / ".prune" / "stale"
     stale.mkdir(parents=True)
     (stale / "link").write_text(DIGEST)
 
     assert worker.prune(tmp_path) == ["example/app"]
-    assert not (tmp_path / ".prune").exists()
+    assert not (tmp_path / "data" / "docker" / "registry" / "v2" / ".prune").exists()
 
 
 def test_pruned_images_are_audited(registry):

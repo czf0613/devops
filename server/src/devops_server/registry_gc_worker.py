@@ -268,9 +268,13 @@ def run_one(engine, root=ROOT, config=CONFIG):
         return True
 
 
-def image_directories(root):
+def repositories_base(root):
+    """Filesystem driver layout below the configured `/var/lib/registry/data`."""
+    return root / "data" / "docker" / "registry" / "v2" / "repositories"
+
+
+def image_directories(base):
     """Yield leaf repository directories; image paths themselves may contain slashes."""
-    base = root / "repositories"
     if not base.is_dir():
         return
     for path in sorted(base.rglob("*")):
@@ -305,7 +309,7 @@ def prune(root=ROOT):
     renamed into a quarantine first so it is never deleted half-way, and the same
     lock as GC and deployment keeps maintenance runs from overlapping.
     """
-    base = root / "repositories"
+    base = repositories_base(root)
     if not base.is_dir():
         return []
     with (root / ".gc.lock").open("a") as lock:
@@ -313,11 +317,11 @@ def prune(root=ROOT):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return []
-        quarantine = root / ".prune"
+        quarantine = base.parent / ".prune"
         shutil.rmtree(quarantine, ignore_errors=True)  # leftovers of an interrupted run
         quarantine.mkdir(exist_ok=True)
         names, now = [], time.time()
-        for path in list(image_directories(root)):
+        for path in list(image_directories(base)):
             if not idle(path, PRUNE_GRACE, now):
                 continue
             try:
