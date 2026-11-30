@@ -116,26 +116,42 @@ def test_osxkeychain_inheritance_warns_about_docker_login(tmp_path):
     _, env = environment(tmp_path)
     Path(env["GIT_CONFIG_GLOBAL"]).write_text("[credential]\n\thelper = osxkeychain\n")
     result = subprocess.run(
-        ["sh", str(SCRIPT), "--desktop", SITE], env=env, capture_output=True, text=True
+        ["sh", str(SCRIPT), "--no-helper", SITE], env=env, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
     # Still no per-host helper: the macOS system default would take over.
     assert values(env, f"credential.{SITE}.helper") == []
     assert "osxkeychain" in result.stderr
     assert "docker login" in result.stderr
-    assert f"git config --global credential.{SITE}.helper store" in result.stderr
+    # Adding store alone does not drop the inherited helper: git approves to all of them.
+    assert f"--replace-all credential.{SITE}.helper ''" in result.stderr
+    assert f"--add credential.{SITE}.helper store" in result.stderr
 
 
-def test_per_host_helper_silences_the_osxkeychain_warning(tmp_path):
+def test_store_without_reset_still_warns_about_osxkeychain(tmp_path):
     _, env = environment(tmp_path)
     Path(env["GIT_CONFIG_GLOBAL"]).write_text(
         f'[credential]\n\thelper = osxkeychain\n[credential "{SITE}"]\n\thelper = store\n'
     )
     result = subprocess.run(
-        ["sh", str(SCRIPT), "--desktop", SITE], env=env, capture_output=True, text=True
+        ["sh", str(SCRIPT), "--no-helper", SITE], env=env, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
     assert values(env, f"credential.{SITE}.helper") == ["store"]
+    assert "osxkeychain" in result.stderr
+
+
+def test_empty_helper_reset_drops_inherited_osxkeychain(tmp_path):
+    _, env = environment(tmp_path)
+    Path(env["GIT_CONFIG_GLOBAL"]).write_text(
+        f"[credential]\n\thelper = osxkeychain\n"
+        f'[credential "{SITE}"]\n\thelper =\n\thelper = store\n'
+    )
+    result = subprocess.run(
+        ["sh", str(SCRIPT), "--no-helper", SITE], env=env, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert values(env, f"credential.{SITE}.helper") == ["", "store"]
     assert "osxkeychain" not in result.stderr
 
 

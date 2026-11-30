@@ -26,6 +26,7 @@ it('explains Registry token preparation and login with the current username and 
   expect(wrapper.text()).toContain('osxkeychain')
   expect(wrapper.text()).toContain('docker login')
   expect(wrapper.text()).toContain(`credential.${window.location.origin}.helper store`)
+  expect(wrapper.text()).toContain(`--replace-all credential.${window.location.origin}.helper`)
   expect(wrapper.get('.registry-guide').findAll('.command')).toHaveLength(1)
   const host = window.location.host
   await wrapper.get('[aria-label="复制 Docker 登录命令"]').trigger('click'); await flushPromises()

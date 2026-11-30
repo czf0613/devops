@@ -197,27 +197,36 @@ elif [ "$skip_helper" = true ]; then
     printf '提示: 已跳过 credential helper（--desktop / --no-helper）。\n'
 fi
 
-# macOS 自带 Git 在系统配置里默认 credential.helper=osxkeychain。它把凭据存成
-# 钥匙串的 internet password 条目（按 host + port + protocol 索引），而 Docker 的
-# credsStore 读的正是同一个槽位：对同一主机授权一次 Git，就可能顶掉 docker login。
-# 只在没有写入本站 helper（因此继承系统 helper）时提示，不替用户更换存储方式。
-if [ -z "$helper" ]; then
-    own_helpers=$(git config --get-all "$prefix.helper" 2>/dev/null || true)
-    case $own_helpers in
-        *[![:space:]]*) ;;
-        *)
-            case $(git config --get-all credential.helper 2>/dev/null || true) in
-                *osxkeychain*)
-                    warn '检测到继承的 osxkeychain helper（macOS 自带 Git 的默认值）。'
-                    warn '它和 Docker 的 credsStore 共用钥匙串的网站密码条目：'
-                    warn '本站 Git 授权一次就可能把 docker login 顶掉，需要重新登录。'
-                    warn '  装好 GCM 后重跑: setup-git.sh --helper'
-                    warn "  或改用明文文件: git config --global $prefix.helper store"
-                    ;;
-            esac
-            ;;
-    esac
-fi
+# git 认证成功后会 credential approve 给链上每个 helper，所以"只加一条本站 helper"
+# 挡不住系统 helper：macOS 自带 Git 默认 credential.helper=osxkeychain，它把 token
+# 写成钥匙串的 internet password 条目（按 host + port + protocol 索引），而 Docker
+# 的 credsStore 读的正是同一个槽位——一次 Git 授权就可能顶掉 docker login。
+# 空值条目会把已累积的 helper 列表重置为空，所以必须按顺序模拟整条链，才能看出
+# osxkeychain 是否仍然生效（只写 credential.<host>.helper=store 是不够的）。
+effective_helpers=''
+while IFS= read -r entry; do
+    if [ -z "$entry" ]; then
+        effective_helpers=''
+    else
+        effective_helpers="$effective_helpers $entry"
+    fi
+done <<EOF
+$(
+    git config --get-all credential.helper 2>/dev/null || true
+    git config --get-all "$prefix.helper" 2>/dev/null || true
+)
+EOF
+case $effective_helpers in
+    *osxkeychain*)
+        warn '本站的 helper 链里仍有 macOS 自带的 osxkeychain。'
+        warn 'git 会把凭据交给链上每个 helper，而该钥匙串条目与 Docker 的 credsStore'
+        warn '共用同一个槽位，每次 Git 授权都可能顶掉 docker login。'
+        warn '改用 GCM: 装好后重跑本脚本并加 --helper'
+        warn '或改用明文文件（必须先重置继承项，只加 store 不够）:'
+        warn "  git config --global --replace-all $prefix.helper ''"
+        warn "  git config --global --add $prefix.helper store"
+        ;;
+esac
 
 if [ "$dry_run" = true ]; then
     printf '\n--dry-run：以上命令未执行。\n'

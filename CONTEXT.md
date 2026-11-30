@@ -625,3 +625,10 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 发布：`make website-deploy` 上线 release `20261130T154329Z-4413409-f79ec7`（提交 `4413409`），`/release.json` 与新 release 一致，`/api/health/ready` 的 database / redis 均 connected。
 - 发布后核对：`/setup-git.sh` 返回 200 `text/x-shellscript` + `no-store`，sha256 `6937eb40…` 与仓库文件一致；线上 GuideView chunk 含 `osxkeychain` / `credsStore` / `helper store` 文案；用线上脚本在临时 HOME 里跑 `--desktop`，命中继承告警、不写 helper，摘要显示「未改动（沿用现有 helper）」。
 - 未发布 server / gateway 镜像：本次只改客户端脚本、文档与 Guide 文案，`nginx.conf`、CGI 与鉴权路径未变，不需要重建容器。
+
+## 2026-11-30：修正 macOS 钥匙串冲突的修复（git approve 写给链上所有 helper）
+
+- 上一轮结论有误：只写 `credential.<origin>.helper = store` 并不能阻止系统 `osxkeychain` 写入。git 认证成功后会 `credential approve` 给链上**每个** helper，所以本站加 `store` 后凭据不只落在 `~/.git-credentials`，仍会写钥匙串的 *internet password* 条目，把同主机的 `docker login` 顶掉（现场：`helper=store`、无空值重置时，一次成功的 `git ls-remote` 就重新生成 `acct=oauth2` 条目）。README / Guide 中“改用 store 即可”的说法已更正。
+- 正确做法是先用空值条目重置继承链，再加本站 helper：`git config --global --replace-all credential.<origin>.helper ""`，然后 `--add ... store`（或 `--add` GCM 路径）。GCM 用 `git:<host>` 通用条目，本来就不和 Docker 冲突。
+- 脚本改为按顺序模拟整条链（generic `credential.helper` + 本站 `credential.<origin>.helper`，空值条目清空已累积列表），只要 `osxkeychain` 仍生效就告警，并输出“重置 + store”两条命令；`--desktop` / `--no-helper` 保持只告警、不改存储方式。
+- 验证：`test_git_setup_scripts.py` 13 项通过（新增“只有 store 仍告警”“空值重置后不告警”）；website 158 项与生产构建通过；Ruff check / format 通过；本机按“空值 + store”修好后，触发 approve 的 `git ls-remote` 不再写入钥匙串，`--dry-run --no-helper` 不再告警。
