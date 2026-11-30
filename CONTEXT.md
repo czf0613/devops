@@ -622,3 +622,6 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 修复：脚本在“没有写入本站 helper 且会继承 `osxkeychain`”时告警，给出 `--helper`（GCM 用 `git:<host>` 通用条目，不冲突）与 `credential.<origin>.helper store` 两条出路；摘要的凭据行不再把未改动 helper 误报成 GCM。Guide 第 01 节与 `gateway/README.md` 记录冲突面和排查命令（`docker-credential-desktop list`、`security find-internet-password -s <host>`）。
 - 验证：`test_git_setup_scripts.py` 12 项通过（新增继承告警、per-host helper 已存在、已写 helper 三条路径）；website 158 项与生产构建通过；Ruff 通过；本机对 `https://example.invalid` 跑 `--dry-run --desktop` 命中真实 Xcode 系统配置并告警，对已配置 `store` 的本站域名不告警。
 - 现场处理：`security delete-internet-password -s devops.kevinc.ltd -a oauth2` 删除被改写的条目后重新 `docker login`，`docker-credential-desktop list` 恢复该 registry；Git 侧保持 `credential.https://devops.kevinc.ltd.helper=store`，`git ls-remote` / `push --dry-run` 复测正常。
+- 发布：`make website-deploy` 上线 release `20261130T154329Z-4413409-f79ec7`（提交 `4413409`），`/release.json` 与新 release 一致，`/api/health/ready` 的 database / redis 均 connected。
+- 发布后核对：`/setup-git.sh` 返回 200 `text/x-shellscript` + `no-store`，sha256 `6937eb40…` 与仓库文件一致；线上 GuideView chunk 含 `osxkeychain` / `credsStore` / `helper store` 文案；用线上脚本在临时 HOME 里跑 `--desktop`，命中继承告警、不写 helper，摘要显示「未改动（沿用现有 helper）」。
+- 未发布 server / gateway 镜像：本次只改客户端脚本、文档与 Guide 文案，`nginx.conf`、CGI 与鉴权路径未变，不需要重建容器。
