@@ -650,4 +650,6 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 
 - 浏览器标签 favicon 由本地 `public/favicon-32x32.png` / `favicon.webp` 改为 `https://www.kevinc.ltd/res/favicon.ico`（多尺寸 ICO）；侧栏与登录页 logo 由本地 `public/logo.webp` 改为 `https://www.kevinc.ltd/res/logo-64.webp`（1x）/ `logo-128.webp`（2x）/ `logo-256.webp`（3x）的 `srcset`。删除三个本地品牌图片，`website/public` 只保留 `setup-git.sh` / `setup-git.ps1`，构建产物不再包含 logo / favicon。
 - `README.md` 与 `website/README.md` 同步说明运行时从 `www.kevinc.ltd/res/` 加载，不再声称使用本机构建副本或运行时不依赖外部站点。外部资源由该站按一年 `immutable` 缓存提供，后续替换同名品牌图需要换文件名或加版本参数。
-- 验证：`pnpm --dir website build` 通过，构建后的 `index.html` 只含外部 favicon，`dist` 中没有 favicon / logo 文件；`pnpm --dir website test` 158 项通过。外部 `favicon.ico` 返回 200（7 个尺寸的 ICO），`logo-32/64/128/256/512/1024.webp` 均返回 200 且实际尺寸与文件名一致；旧 `logo.webp` 与 `logo-128.webp` 的 SHA-256 相同。本次未发布网站或 Gateway。
+- 验证：`pnpm --dir website build` 通过，构建后的 `index.html` 只含外部 favicon，`dist` 中没有 favicon / logo 文件；`pnpm --dir website test` 158 项通过。外部 `favicon.ico` 返回 200（7 个尺寸的 ICO），`logo-32/64/128/256/512/1024.webp` 均返回 200 且实际尺寸与文件名一致；旧 `logo.webp` 与 `logo-128.webp` 的 SHA-256 相同。
+- 发布：提交 `9511223` 后执行 `./deploy.sh website`，上线 release `20261201T085427Z-9511223-152c57`；只更新网站，Gateway / server 容器未重建。
+- 发布后核对：公网 `/release.json` 与新 release 一致，IPv4 / IPv6 readiness 均为 database / redis connected；线上 `index.html` 只引用外部 favicon，入口 JS 只引用 `logo-64/128/256.webp`，远端 release 内没有 favicon / logo 文件；外部 favicon 与三个 logo 均返回 200，MIME 分别为 `image/x-icon` / `image/webp`。
