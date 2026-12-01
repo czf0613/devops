@@ -54,7 +54,14 @@ async function logout() {
   <div v-else class="workspace" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
     <aside id="workspace-sidebar" class="sidebar">
       <RouterLink class="brand" to="/" aria-label="DevOps 工作台" :title="sidebarCollapsed ? 'DevOps 工作台' : undefined"
-        ><img class="brand-mark" src="/logo.webp" alt="" width="35" height="35" /><span class="brand-name">DevOps</span></RouterLink
+        ><img
+          class="brand-mark"
+          src="https://www.kevinc.ltd/res/logo-64.webp"
+          srcset="https://www.kevinc.ltd/res/logo-64.webp 1x, https://www.kevinc.ltd/res/logo-128.webp 2x, https://www.kevinc.ltd/res/logo-256.webp 3x"
+          alt=""
+          width="35"
+          height="35"
+        /><span class="brand-name">DevOps</span></RouterLink
       >
       <p class="nav-label">工作空间</p>
       <SidebarNav :roles="auth.user?.roles ?? []" :collapsed="sidebarCollapsed" :user-id="auth.user?.id" />

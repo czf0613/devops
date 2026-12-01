@@ -46,7 +46,17 @@ async function submit() {
 
 <template>
   <div class="auth-intro">
-    <div class="brand"><img class="brand-mark" src="/logo.webp" alt="" width="35" height="35" /> DevOps</div>
+    <div class="brand">
+      <img
+        class="brand-mark"
+        src="https://www.kevinc.ltd/res/logo-64.webp"
+        srcset="https://www.kevinc.ltd/res/logo-64.webp 1x, https://www.kevinc.ltd/res/logo-128.webp 2x, https://www.kevinc.ltd/res/logo-256.webp 3x"
+        alt=""
+        width="35"
+        height="35"
+      />
+      DevOps
+    </div>
     <div>
       <p class="eyebrow">YOUR TEAM, CONNECTED</p>
       <h1>从一个账号开始，<br />连接团队的每一天。</h1>

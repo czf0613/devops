@@ -645,3 +645,9 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 发布：`./deploy.sh server` 上线 server / worker / registry-gc 同镜像 `devops.kevinc.ltd/core/devops:22f4015-20261130T162226Z`（提交 `22f4015`），三个容器 running + healthy，readiness 的 database / redis 均 connected，IPv4 / IPv6 正常。首次发布 `27d63da-20261130T161700Z` 因把存储布局写成 `<root>/repositories` 而未生效（容器内真实路径是 `<root>/data/docker/registry/v2/repositories`），修正后重新发布并通过现场验收。
 - 现场验收：推送 `ai_workspace/prunetest:probe` 并删除唯一标签 → catalog 仍列出该镜像；重启 worker 后 1 小时宽限期内不被删除；把目录 mtime 回拨 2 小时后再次触发，catalog 与目录同时消失，写入两条 `registry.untagged_pruned` 审计（actor 为空、含镜像名），hello-world 的两个共享 layer blob 仍在，其余镜像与 `docker pull ai_workspace/api:latest` 不受影响。
 - 限制：残留的孤儿 `_uploads` 会阻止清理，需等 Distribution 自行清理上传（默认 168 小时）；只在整仓库无标签时删除，被索引引用的子 manifest 只会随该仓库一起清理。
+
+## 2026-12-01：品牌图标改为引用 www.kevinc.ltd 静态资源
+
+- 浏览器标签 favicon 由本地 `public/favicon-32x32.png` / `favicon.webp` 改为 `https://www.kevinc.ltd/res/favicon.ico`（多尺寸 ICO）；侧栏与登录页 logo 由本地 `public/logo.webp` 改为 `https://www.kevinc.ltd/res/logo-64.webp`（1x）/ `logo-128.webp`（2x）/ `logo-256.webp`（3x）的 `srcset`。删除三个本地品牌图片，`website/public` 只保留 `setup-git.sh` / `setup-git.ps1`，构建产物不再包含 logo / favicon。
+- `README.md` 与 `website/README.md` 同步说明运行时从 `www.kevinc.ltd/res/` 加载，不再声称使用本机构建副本或运行时不依赖外部站点。外部资源由该站按一年 `immutable` 缓存提供，后续替换同名品牌图需要换文件名或加版本参数。
+- 验证：`pnpm --dir website build` 通过，构建后的 `index.html` 只含外部 favicon，`dist` 中没有 favicon / logo 文件；`pnpm --dir website test` 158 项通过。外部 `favicon.ico` 返回 200（7 个尺寸的 ICO），`logo-32/64/128/256/512/1024.webp` 均返回 200 且实际尺寸与文件名一致；旧 `logo.webp` 与 `logo-128.webp` 的 SHA-256 相同。本次未发布网站或 Gateway。

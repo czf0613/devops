@@ -52,7 +52,7 @@ pnpm --dir website preview
 | `/status` | 环境就绪状态，需登录；仅保留直接访问，侧栏不展示入口 |
 | 其他路径 | 页面不存在；仍经过登录守卫 |
 
-系统管理中的 `/admin/system` 提供服务器状态页：CPU / 内存 / 磁盘摘要，按文件系统列出的磁盘明细、Git 数据目录占用和主机信息，每 15 秒自动刷新；仅全局 admin 可见，后端继续校验角色。侧栏与登录页使用 `www.kevinc.ltd/res/` 品牌 logo 的本机构建副本，favicon 由 `public/favicon-32x32.png` 与 `public/favicon.webp` 提供，运行时不依赖外部站点。
+系统管理中的 `/admin/system` 提供服务器状态页：CPU / 内存 / 磁盘摘要，按文件系统列出的磁盘明细、Git 数据目录占用和主机信息，每 15 秒自动刷新；仅全局 admin 可见，后端继续校验角色。侧栏与登录页直接引用 `www.kevinc.ltd/res/` 的 `logo-64.webp` / `logo-128.webp` / `logo-256.webp`，浏览器标签引用同目录的 `favicon.ico`；`public/` 不再存放品牌图片，构建产物不打包 logo / favicon，运行时从该外部站点加载。
 
 `router.beforeEach` 加载当前用户并保留未登录时的站内目标。`auth.ts` 保存响应式当前用户，服务端 Cookie 是登录凭据；不向 localStorage 写 Token。`App.vue` 对仓库父页面按 owner / name 设置 key，保持 Code / Settings 切换的公共外壳；子视图按路径重建，query 筛选和 hash 锚点更新不销毁编辑器。
 

@@ -248,7 +248,7 @@ ON CONFLICT (user_id, role_id) DO NOTHING;
 
 ## 前端通用组件
 
-全站固定为深色主题，没有主题切换选项。`website/src/style.css` 集中定义背景、表面、边框、文字、强调色与状态色；组件与页面共享样式，登录/注册页也保持一致。侧栏、登录页与浏览器标签使用 `www.kevinc.ltd` 提供的品牌 logo / favicon 本地副本，随网站构建发布，不在运行时加载外部图片。
+全站固定为深色主题，没有主题切换选项。`website/src/style.css` 集中定义背景、表面、边框、文字、强调色与状态色；组件与页面共享样式，登录/注册页也保持一致。侧栏、登录页与浏览器标签直接引用 `https://www.kevinc.ltd/res/` 的 `logo-*.webp` 与 `favicon.ico`，网站构建不再打包这些品牌图片。
 
 通用组件位于 `website/src/components`：
 
