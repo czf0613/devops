@@ -653,3 +653,10 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 验证：`pnpm --dir website build` 通过，构建后的 `index.html` 只含外部 favicon，`dist` 中没有 favicon / logo 文件；`pnpm --dir website test` 158 项通过。外部 `favicon.ico` 返回 200（7 个尺寸的 ICO），`logo-32/64/128/256/512/1024.webp` 均返回 200 且实际尺寸与文件名一致；旧 `logo.webp` 与 `logo-128.webp` 的 SHA-256 相同。
 - 发布：提交 `9511223` 后执行 `./deploy.sh website`，上线 release `20261201T085427Z-9511223-152c57`；只更新网站，Gateway / server 容器未重建。
 - 发布后核对：公网 `/release.json` 与新 release 一致，IPv4 / IPv6 readiness 均为 database / redis connected；线上 `index.html` 只引用外部 favicon，入口 JS 只引用 `logo-64/128/256.webp`，远端 release 内没有 favicon / logo 文件；外部 favicon 与三个 logo 均返回 200，MIME 分别为 `image/x-icon` / `image/webp`。
+
+## 2026-12-01：证书验证改为 HTTP-01（仅 devops.kevinc.ltd）
+
+- kdevops 原来用 acme.sh 的 `dns_ali`（阿里云 DNS-01）续 `devops.kevinc.ltd` 单域名证书；80 端口虽已开放，但只在 server 级 `return 301`，所有路径（含 `/.well-known/acme-challenge/`）都会被重定向，challenge 拿不到内容。另一个前提是 Gateway 配置打进镜像、acme.sh 在宿主机，两边需要一个共享目录。
+- 现改为 80 端口做 HTTP-01：`location ^~ /.well-known/acme-challenge/` 只读 `/usr/share/nginx/acme`（宿主机 `/dockerdata/gateway/acme`），只允许 GET / HEAD、不列目录、`no-store`；其余请求仍 301 到 HTTPS。301 从 server 级挪进 `location /`，否则 rewrite 阶段会先返回、location 永远不匹配（本地 nginx 对照实验已确认）。
+- acme.sh 不换 CA，仍用 ZeroSSL；续期只覆盖单域名，`*.kevinc.ltd` 通配符由其它服务器签发，不在本机维护。`compose.deploy.yaml` 增加 ACME 目录只读挂载，`scripts/deploy.py` 的 `provision()` 负责创建 `/dockerdata/gateway/acme`。
+- 续期路径不变：acme.sh cron 用保存的 `Le_Webroot` 写 token，签发成功后按原 `Le_RealFullChainPath` / `Le_RealKeyPath` 覆盖 `/dockerdata/gateway/cer/kevinc.pem` / `kevinc.key`，再由 `/dockerdata/ssl/post_update.sh` 执行 `docker exec ... nginx -t` + `nginx -s reload`，不重启容器。

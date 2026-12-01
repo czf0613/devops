@@ -23,10 +23,11 @@ CLI 使用独立 public client `devops-cli`，权限为 `api:read api:write`，�
 | 网络模式 | Gateway 使用 `network_mode: host`，直接绑定宿主机 TCP / UDP 443（IPv4 + IPv6）；server 与 registry 只发布到 `127.0.0.1` |
 | 客户端地址 | host 网络下 `$remote_addr` 就是真实客户端（含 IPv6），Nginx 仍写入 `X-Forwarded-For` / `X-Real-IP`，后端按配置顺序取第一个有效 IP |
 | 目标架构 | 只构建 `linux/amd64`；镜像用 `docker save` / `docker load` 传输到 x64 服务器，不经过 registry |
-| HTTPS | `devops.kevinc.ltd:443`；TCP 支持 HTTP/1.1 / HTTP/2，UDP 支持 HTTP/3；80 只做 301 跳转到 HTTPS |
+| HTTPS | `devops.kevinc.ltd:443`；TCP 支持 HTTP/1.1 / HTTP/2，UDP 支持 HTTP/3；80 只做 301 跳转到 HTTPS，唯一例外是 HTTP-01 的 `/.well-known/acme-challenge/` 只读目录 |
 | 日志 | `json-file`，`50m × 3`（每容器最多约 150 MB）；Compose 显式声明，宿主机 daemon 使用同样默认值 |
 | 缓存 | `/assets/` 与 `/res/` 使用一年 `immutable`（文件名含内容哈希 / 版本号），SPA 入口、`/gateway-health` 与 API 保持 `no-store` |
 | 证书挂载 | `/dockerdata/gateway/cer` → `/cert:ro`，`kevinc.pem` / `kevinc.key` |
+| ACME 验证目录 | `/dockerdata/gateway/acme` → `/usr/share/nginx/acme:ro`；acme.sh 以 HTTP-01 写入 token，只有 80 的 `/.well-known/acme-challenge/` 可读（GET / HEAD，无目录列表，其它路径仍 301） |
 | Git 挂载 | `/dockerdata/git-repos` → `/mnt/git-repos` |
 | 网站挂载 | `/dockerdata/gateway/website` → `/usr/share/nginx/html:ro`，Nginx root 指向 `current` |
 | 仓库地址 | `/git/<拥有者用户名>/<仓库名>.git` → `/mnt/git-repos/<数据库ID>.git`，bare，默认 main |

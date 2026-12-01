@@ -25,6 +25,7 @@ REPOSITORIES = f"{DATA_ROOT}/git-repos"
 REGISTRY_DATA = f"{DATA_ROOT}/registry"
 WEBSITE_ROOT = f"{GATEWAY_ROOT}/website"
 CERT_ROOT = f"{GATEWAY_ROOT}/cer"
+ACME_ROOT = f"{GATEWAY_ROOT}/acme"
 PROJECT = "devops"
 
 SERVER_IMAGE = "devops.kevinc.ltd/core/devops"
@@ -248,6 +249,7 @@ def provision(settings, images):
                 REGISTRY_DATA,
                 WEBSITE_ROOT,
                 CERT_ROOT,
+                ACME_ROOT,
             )
         )
     )

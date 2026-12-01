@@ -114,6 +114,8 @@ services:
       # published website live in the shared gateway directory.
       - /dockerdata/devops/git-repos:/mnt/git-repos
       - /dockerdata/gateway/cer:/cert:ro
+      # ACME HTTP-01 webroot: acme.sh writes here, only port 80 reads it.
+      - /dockerdata/gateway/acme:/usr/share/nginx/acme:ro
       - /dockerdata/gateway/website:/usr/share/nginx/html:ro
     depends_on:
       server:
