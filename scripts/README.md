@@ -48,6 +48,7 @@ make -C . setup
 4. server 组件先执行 `alembic upgrade head`，再 `config_cli init` 与 `config_cli set`（生产配置：`ALLOWED_ORIGINS=https://devops.kevinc.ltd`、关闭注册、开启 Git OAuth 与 Registry、写入 SMTP），最后按 `ADMIN_EMAIL` 创建或补授管理员。
 5. 启动 server / worker / registry / registry-gc，发布网站后再启动 gateway；用 `up --wait` 和服务器内部 HTTPS 请求核对 readiness 与网站 release。
 6. 任一步失败返回非零、不自动回滚；数据库是托管 RDS，升级前依赖 RDS 快照，不再在部署脚本里 `pg_dump` 到本机或服务器磁盘。
+7. 镜像在健康核验通过后清理：server / gateway 各保留当前和上一版，删除更早的 release tag；网站 release 在 `current` 切换成功后只保留最近两个。旧镜像按 tag 精确删除，不碰运行中容器引用的镜像；清理失败只告警，不回滚已完成的发布。
 
 Gateway 使用 host 网络直接绑定宿主机 443（TCP + UDP，IPv4 + IPv6），所以 `$remote_addr` 就是真实客户端地址；server 与 registry 只发布到 `127.0.0.1`，公网无法直连。宿主机的公网 `/128` IPv6 由 nginx 的 `listen [::]:443` 直接承接，不需要给 Docker bridge 分配前缀。
 
@@ -116,7 +117,7 @@ uv run --project server python scripts/deploy_website.py verify --release '<实�
 
 安装校验失败不会切换 current；共享目录可能已留下部分可复用资源。HTTP 验收发生在切换后，因此 HTTP 失败时 current 可能已更新。任何失败都返回非零，**不会自动回滚**。先检查当前 release、入口资源、Gateway 挂载和 API readiness，再决定修复 / 重新发布。
 
-旧 release、共享 assets 和本地压缩包保留，不自动清理。不要只清空旧 assets：旧标签页可能仍需懒加载它们。磁盘清理和显式恢复策略尚未实现。
+旧 release 只保留最近两个（当前 + 上一版），更早的在 `current` 切换成功后删除；共享 `assets/`、本地压缩包和 `res/` 下的 CLI / runner 下载包继续保留。不要清空共享 assets：旧标签页可能仍需懒加载它们。旧镜像同样只保留两个版本，见上文部署步骤；磁盘清理由发布流程执行，没有单独的版本恢复入口。
 
 ## CLI 安装包发布
 

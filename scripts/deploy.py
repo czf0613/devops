@@ -8,6 +8,7 @@ ID on both ends. No buildx push, no docker pull on the server.
 import argparse
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -38,6 +39,11 @@ DISTRIBUTION_DIGEST = (
 )
 IMAGES = {"server": SERVER_IMAGE, "gateway": GATEWAY_IMAGE}
 COMPONENTS = ("server", "gateway", "registry", "cli", "runner", "website")
+# Keep the live image and one previous release per component for rollback.
+# Older release tags are removed after a verified deployment; the host disk is
+# otherwise never reclaimed because every release gets a unique tag.
+KEEP_IMAGE_VERSIONS = 2
+RELEASE_TAG = re.compile(r"[0-9a-f]{7,40}(?:-dirty)?-(\d{8}T\d{6}Z)")
 
 ADMIN_SEED = r"""
 import os
@@ -235,6 +241,50 @@ def transfer(images):
         ).strip()
         if actual != entry["id"]:
             raise DeploymentError(f"{name} image differs after transfer")
+
+
+def prune_images(images, *, keep=KEEP_IMAGE_VERSIONS):
+    """Delete old server / gateway release tags after a verified deployment.
+
+    Only tags produced by this script are considered. The live image and one
+    previous release stay available for rollback, and images referenced by any
+    container are never removed. A failure on one tag is reported without
+    aborting the deployment that already passed verification.
+    """
+    current = {entry["tag"] for entry in images.values()}
+    repositories = {tag.rsplit(":", 1)[0] for tag in current}
+    listing = ssh("docker image ls --format '{{.Repository}}\t{{.Tag}}'", capture=True)
+    grouped = {}
+    for line in listing.splitlines():
+        repository, _, tag = line.partition("\t")
+        match = RELEASE_TAG.fullmatch(tag)
+        if repository not in repositories or match is None:
+            continue
+        grouped.setdefault(repository, []).append((match.group(1), tag))
+    active = set(ssh("docker ps -a --format '{{.Image}}'", capture=True).split())
+    removed, failed = [], []
+    for repository, entries in sorted(grouped.items()):
+        ordered = [tag for _, tag in sorted(entries, reverse=True)]
+        retained = {tag for tag in ordered if f"{repository}:{tag}" in current}
+        for tag in ordered:
+            if len(retained) >= keep:
+                break
+            retained.add(tag)
+        for tag in ordered:
+            reference = f"{repository}:{tag}"
+            if tag in retained or reference in active:
+                continue
+            try:
+                ssh("docker image rm " + shlex.quote(reference))
+            except subprocess.CalledProcessError as error:
+                failed.append(reference)
+                print(
+                    f"Warning: could not remove {reference}: {error}",
+                    file=sys.stderr,
+                )
+            else:
+                removed.append(reference)
+    return removed, failed
 
 
 def provision(settings, images):
@@ -466,6 +516,10 @@ def deploy(components, *, dry_run=False, allow_dirty=False):
             print(
                 "  transfer: docker save | gzip | ssh docker load, then verify image IDs"
             )
+            print(
+                f"  cleanup: keep {KEEP_IMAGE_VERSIONS} image versions per component, "
+                "remove older release tags after verification"
+            )
         if "server" in selected:
             print(
                 "  server: alembic upgrade head → config init/set → admin seed → up --wait"
@@ -532,6 +586,20 @@ def deploy(components, *, dry_run=False, allow_dirty=False):
     if "runner" in selected:
         run(sys.executable, str(DEVOPS / "scripts" / "deploy_runner.py"), "publish")
     verify()
+    if "server" in selected or "gateway" in selected:
+        try:
+            removed, failed = prune_images(merged)
+        except (subprocess.CalledProcessError, OSError) as error:
+            print(f"Warning: old image cleanup failed: {error}", file=sys.stderr)
+        else:
+            summary = (
+                f"Image cleanup: kept {KEEP_IMAGE_VERSIONS} versions per component"
+            )
+            if removed:
+                summary += f", removed {len(removed)} old tag(s)"
+            if failed:
+                summary += f", {len(failed)} removal(s) failed"
+            print(summary + ".", flush=True)
     print(f"Deployment complete: {', '.join(selected)}", flush=True)
 
 

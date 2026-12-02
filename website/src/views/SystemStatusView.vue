@@ -41,6 +41,10 @@ interface StorageMetric {
   bytes: number | null
   partial: boolean
 }
+interface RegistryStorage {
+  bytes: number
+  measured_at: string | null
+}
 interface SystemStatus {
   collected_at: string
   host: HostInfo
@@ -48,6 +52,7 @@ interface SystemStatus {
   memory: MemoryMetric | null
   disks: DiskMetric[]
   storage: StorageMetric[]
+  registry: RegistryStorage | null
 }
 
 const REFRESH_MS = 15000
@@ -167,7 +172,7 @@ function uptimeText(seconds: number | null) {
         <small v-else>当前环境无法读取磁盘信息。</small>
       </article>
     </div>
-    <AppPanel title="磁盘占用" description="按文件系统统计；Git 仓库数据单独扫描，目录过大时显示下限。Docker 镜像、容器日志和 Registry 数据也位于系统盘，已计入磁盘占用。">
+    <AppPanel title="磁盘占用" description="按文件系统统计；Git 仓库数据单独扫描，目录过大时显示下限。Registry 数据由 registry-gc 定期统计，Docker 镜像与容器日志计入系统盘占用。">
       <p v-if="!data.disks.length" class="empty-state">当前环境无法读取磁盘信息。</p>
       <div v-for="disk in data.disks" :key="disk.path" class="disk-row">
         <div class="disk-heading"><div><strong>{{ disk.label }}</strong><small class="path">{{ disk.path }}</small></div><span>{{ percentText(disk.usage_percent) }}</span></div>
@@ -179,6 +184,10 @@ function uptimeText(seconds: number | null) {
         <div v-for="item in data.storage" :key="item.path" class="storage-row">
           <div><strong>{{ item.label }}</strong><small class="path">{{ item.path }}</small></div>
           <span>{{ item.bytes == null ? '不可用' : `${item.partial ? '至少 ' : ''}${byteText(item.bytes)}` }}</span>
+        </div>
+        <div v-if="data.registry" class="storage-row">
+          <div><strong>Docker Registry 数据</strong><small class="path">registry-gc 每 10 分钟统计{{ data.registry.measured_at ? ` · ${dateText(data.registry.measured_at)}` : '' }}</small></div>
+          <span>{{ byteText(data.registry.bytes) }}</span>
         </div>
       </div>
     </AppPanel>

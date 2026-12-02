@@ -60,6 +60,10 @@ class RegistryGCWorker(IdentityRecord, Base):
     __table_args__ = (CheckConstraint("id = 1", name="singleton"),)
 
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Reported by the only process with registry storage access; the web server
+    # never mounts image data and reads this measurement instead.
+    storage_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    storage_measured_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RegistryGCRun(IdentityRecord, CreatedRecord, Base):

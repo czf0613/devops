@@ -1,9 +1,12 @@
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
+from sqlalchemy.orm import Session
+
 from devops_server import system_status
+from devops_server.registry_models import RegistryGCWorker
 
 
 def test_collect_caps_cpu_and_reports_host_and_storage(monkeypatch, auth_settings):
@@ -64,10 +67,25 @@ def test_system_status_is_administrator_only(system):
     response = admin.get("/api/admin/system")
     assert response.status_code == 200
     result = response.json()
-    assert set(result) == {"collected_at", "host", "cpu", "memory", "disks", "storage"}
+    assert set(result) == {"collected_at", "host", "cpu", "memory", "disks", "storage", "registry"}
     assert result["cpu"]["logical_cores"] >= 1
     assert result["cpu"]["usage_percent"] is None or 0 <= result["cpu"]["usage_percent"] <= 100
     assert result["memory"] is None or 0 <= result["memory"]["usage_percent"] <= 100
     assert result["disks"][0]["path"] == "/"
     assert all(0 <= disk["usage_percent"] <= 100 for disk in result["disks"])
     assert result["storage"][0]["path"] == system.settings.git_repositories_root
+    # The web server never mounts registry data; it reports the worker's measurement.
+    assert result["registry"] is None
+
+
+def test_system_status_reports_the_registry_storage_measured_by_the_worker(system):
+    system.seed("admin", "admin")
+    admin = system.client()
+    system.login(admin, "admin@example.com")
+    measured = datetime(2026, 12, 2, 6, 30, tzinfo=UTC)
+    with Session(system.engine) as db, db.begin():
+        db.get(RegistryGCWorker, 1).storage_bytes = 734003200
+        db.get(RegistryGCWorker, 1).storage_measured_at = measured
+
+    result = admin.get("/api/admin/system").json()["registry"]
+    assert result == {"bytes": 734003200, "measured_at": "2026-12-02T06:30:00+00:00"}

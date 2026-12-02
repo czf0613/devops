@@ -12,7 +12,8 @@ import psutil
 from fastapi import APIRouter, Request
 
 from devops_server.config import Settings
-from devops_server.dependencies import Administrator
+from devops_server.dependencies import Administrator, Database
+from devops_server.registry_models import RegistryGCWorker
 
 router = APIRouter(prefix="/api/admin/system", tags=["system"])
 
@@ -161,7 +162,19 @@ def _storage_metrics(path: str, label: str) -> dict[str, Any]:
     return result
 
 
-def collect(settings: Settings) -> dict[str, Any]:
+def _registry_storage(db) -> dict[str, Any] | None:
+    """Registry bytes measured by the only process that mounts the storage."""
+    row = db.get(RegistryGCWorker, 1) if db is not None else None
+    if row is None or row.storage_bytes is None:
+        return None
+    measured = row.storage_measured_at
+    return {
+        "bytes": int(row.storage_bytes),
+        "measured_at": measured.isoformat() if measured else None,
+    }
+
+
+def collect(settings: Settings, db=None) -> dict[str, Any]:
     repository_root = settings.git_repositories_root
     return {
         "collected_at": datetime.now(UTC).isoformat(),
@@ -170,10 +183,11 @@ def collect(settings: Settings) -> dict[str, Any]:
         "memory": _memory_metrics(),
         "disks": _disk_metrics(repository_root),
         "storage": [_storage_metrics(repository_root, "Git 仓库数据")],
+        "registry": _registry_storage(db),
     }
 
 
 @router.get("")
-def server_status(request: Request, actor: Administrator):
+def server_status(request: Request, actor: Administrator, db: Database):
     # The dependency is the access boundary; this endpoint only reads host counters.
-    return collect(request.app.state.settings)
+    return collect(request.app.state.settings, db)

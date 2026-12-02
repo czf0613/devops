@@ -56,7 +56,7 @@ CLI 入口为 [main.ts](cli/src/main.ts)：Commander 命令树 → [context.ts](
 | [git_oauth.py](server/src/devops_server/git_oauth.py) | `authorize` / `decide` / `token_exchange` / `revoke_grant` / `git_authorize`；device flow 同时服务 CLI 与无桌面 Git 客户端，审计按 client 分流；授权到仓库 ACL |
 | [repository_code.py](server/src/devops_server/repository_code.py) | 分支、12 周提交趋势 `weekly_activity`、Git 对象解析、当前目录 README、受限图片、字面路径与预览边界，不 checkout 或执行文件 |
 | [git_lfs.py](server/src/devops_server/git_lfs.py) | Batch / Basic / verify、OAuth ACL、流式校验、仓库隔离存储、浏览器附件下载 |
-| [system_status.py](server/src/devops_server/system_status.py) | 管理员只读服务器指标：CPU / 内存、按文件系统磁盘占用、Git 数据目录短时缓存扫描、主机与运行时长 |
+| [system_status.py](server/src/devops_server/system_status.py) | 管理员只读服务器指标：CPU / 内存、按文件系统磁盘占用、Git 数据目录短时缓存扫描、Registry 数据（由 registry-gc 测量后写入 `registry_gc_worker`）、主机与运行时长 |
 
 ## 数据与 API 分组
 
@@ -128,7 +128,7 @@ server / website / CLI 分别由 `server/pyproject.toml`、`website/package.json
 
 ### 管理员服务器状态
 
-`/admin/system` → `SystemStatusView.vue` → `GET /api/admin/system` → `system_status.server_status` → `psutil` 读取 `/proc` 视角的 CPU、内存、启动时间和磁盘占用；Git 数据目录按 1.5 秒 / 20 万项预算扫描并缓存 60 秒。页面每 15 秒刷新，标签页隐藏时暂停；非 admin 由路由守卫和后端 `Administrator` 同时拒绝。验证入口 `test_system.py`、`system.test.ts`。
+`/admin/system` → `SystemStatusView.vue` → `GET /api/admin/system` → `system_status.server_status` → `psutil` 读取 `/proc` 视角的 CPU、内存、启动时间和磁盘占用；Git 数据目录按 1.5 秒 / 20 万项预算扫描并缓存 60 秒。Registry 数据不在 server 容器挂载范围内，由 `registry_gc_worker.measured_bytes` / `record_storage` 每 10 分钟写入 `registry_gc_worker.storage_bytes`（迁移 `0021_registry_storage_usage`），API 读取该值。页面每 15 秒刷新，标签页隐藏时暂停；非 admin 由路由守卫和后端 `Administrator` 同时拒绝。验证入口 `test_system.py`、`system.test.ts`。
 
 ### 邮箱登录和兼容密码
 
@@ -152,13 +152,13 @@ server / website / CLI 分别由 `server/pyproject.toml`、`website/package.json
 
 1. `Makefile website-deploy` → `deploy_website.py publish` → frozen pnpm install / build。
 2. 打包 `dist` 和 release 标记 → scp 上传压缩包和安装脚本 → SHA-256 校验。
-3. 服务器目录锁 → 安全解包 → 入口资源校验 → 合并内容哈希 assets → 原子切换 `current`。
+3. 服务器目录锁 → 安全解包 → 入口资源校验 → 合并内容哈希 assets → 原子切换 `current` → 删除更早 release（保留当前 + 上一版）。
 4. Nginx 只读挂载父目录，入口取 current、assets 从共享目录取；无需重启。
 5. `verify` 请求公网 release / 入口资源 / API readiness；失败报错，不自动回滚。
 
 ### 测试服务器组件部署
 
-`deploy.sh` / `Makefile deploy` → `scripts/deploy.py`：选择组件后先检查工作区（脏树默认拒绝，`--allow-dirty` 才继续）→ 本机 Buildx 构建选中的 server / gateway `linux/amd64` 镜像 → `docker save | gzip | ssh docker load` 并核对两端 image ID → 写入 `.env.deploy`、Compose 与 registry 配置 → server 执行 `alembic upgrade head`、config init/set 与 admin seed → `up --wait` → 发布网站并核验公网 readiness / release 标记。`--allow-dirty` 保留 `-dirty` 标签；`--dry-run` 不构建、不连接服务器。
+`deploy.sh` / `Makefile deploy` → `scripts/deploy.py`：选择组件后先检查工作区（脏树默认拒绝，`--allow-dirty` 才继续）→ 本机 Buildx 构建选中的 server / gateway `linux/amd64` 镜像 → `docker save | gzip | ssh docker load` 并核对两端 image ID → 写入 `.env.deploy`、Compose 与 registry 配置 → server 执行 `alembic upgrade head`、config init/set 与 admin seed → `up --wait` → 发布网站并核验公网 readiness / release 标记 → 核验通过后每个组件只保留当前和上一版镜像，删除更早 tag。`--allow-dirty` 保留 `-dirty` 标签；`--dry-run` 不构建、不连接服务器。
 
 ## 网关、部署与脚本入口
 

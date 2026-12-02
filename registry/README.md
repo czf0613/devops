@@ -86,6 +86,7 @@ Gateway 同样逐请求检查多平台索引、子 manifest 和 blob 的权限�
 - 数据目录父级 `.gc.lock` 在整个任务期间持有，并传给执行子进程；部署器共用该锁，避免后台回收与 server / Registry 发布并发。进程异常退出后先等待存量执行进程退出，再将中断记录标为失败。
 - 未就绪时不能提交新任务。排查 `registry-gc` 的健康状态、数据库连接、固定配置和数据挂载；不要通过直接删除 blob 目录修复。
 - 同一进程还负责清理**零标签镜像仓库**：Distribution 没有删除仓库的 API，`DELETE manifest` 只移除标签和 revision，`_catalog` 按存储目录遍历，所以删掉最后一个标签后镜像名仍会以“暂无标签”留在页面。`registry-gc` 每 10 分钟扫描 `<数据目录>/docker/registry/v2/repositories` 下没有标签、没有在途 `_uploads`、且 1 小时无写入的镜像目录，先整体 rename 进 `.prune/` 再删除，写 `registry.untagged_pruned` 审计。`blobs/` 从不触碰，所以其它镜像共享的层不受影响；有标签的镜像（含多平台索引引用的子 manifest）不会被选中。该清理与 GC 共用 `.gc.lock`，不需要维护窗口，也不会删除仍可引用的数据。
+- 同一循环每 10 分钟用 `du -sk <数据目录>/data` 记录 Registry 占用，写入 `registry_gc_worker.storage_bytes` / `storage_measured_at`；管理员「服务器运行状态」页从该值显示 Registry 数据，server 容器仍然不挂载镜像数据。
 
 标签清理依据：[固定 3.1.2 官方 DELETE tag 实现](https://github.com/distribution/distribution/blob/v3.1.2/registry/handlers/manifests.go#L405-L435)。此内部维护能力不扩大面向 Docker 客户端的 Gateway 白名单。
 

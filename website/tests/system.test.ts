@@ -40,6 +40,7 @@ const snapshot = {
     { path: '/mnt/git-repos', label: 'Git 数据盘', total_bytes: 50 * GiB, used_bytes: 5 * GiB, free_bytes: 45 * GiB, usage_percent: 10 },
   ],
   storage: [{ path: '/mnt/git-repos', label: 'Git 仓库数据', bytes: 14 * 1024 ** 2, partial: false }],
+  registry: { bytes: 3 * 1024 ** 2, measured_at: '2026-11-17T13:55:00+00:00' },
 }
 
 it('shows CPU, memory, disk and data directory usage and refreshes on demand', async () => {
@@ -53,6 +54,9 @@ it('shows CPU, memory, disk and data directory usage and refreshes on demand', a
   expect(wrapper.text()).toContain('1.5 GiB / 4.0 GiB')
   expect(wrapper.text()).toContain('Git 仓库数据')
   expect(wrapper.text()).toContain('14.0 MiB')
+  expect(wrapper.text()).toContain('Docker Registry 数据')
+  expect(wrapper.text()).toContain('3.0 MiB')
+  expect(wrapper.text()).toContain('registry-gc 每 10 分钟统计')
   expect(wrapper.text()).toContain('1 天 1 小时')
   expect(wrapper.findAll('[role="progressbar"]')).toHaveLength(5)
 

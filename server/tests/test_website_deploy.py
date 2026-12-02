@@ -38,6 +38,39 @@ def test_switch_keeps_previous_assets_and_does_not_require_gateway_restart(tmp_p
     assert (root / "current").stat().st_mode & 0o777 == 0o755
 
 
+def test_publish_keeps_only_two_releases_and_all_shared_assets(tmp_path):
+    root = tmp_path / "website"
+    result = None
+    for release, asset in (
+        ("first", "app-aaa.js"),
+        ("second", "app-bbb.js"),
+        ("third", "app-ccc.js"),
+    ):
+        archive = bundle(tmp_path, release, asset, release)
+        result = deploy.install(root, archive, deploy.digest(archive), release)
+    assert (root / "current").readlink() == Path("releases/third")
+    assert sorted(path.name for path in (root / "releases").iterdir()) == [
+        "second",
+        "third",
+    ]
+    assert result["pruned"] == ["first"]
+    assert result["prune_failed"] == []
+    for asset in ("app-aaa.js", "app-bbb.js", "app-ccc.js"):
+        assert (root / "assets" / asset).is_file()
+
+
+def test_release_retention_does_not_follow_symlinks(tmp_path):
+    root = tmp_path / "website"
+    for release, asset in (("first", "app-aaa.js"), ("second", "app-bbb.js")):
+        archive = bundle(tmp_path, release, asset, release)
+        deploy.install(root, archive, deploy.digest(archive), release)
+    (root / "releases" / "linked").symlink_to(root / "releases" / "first")
+    removed, failed = deploy.prune_releases(root, keep=1)
+    assert failed == []
+    assert removed == ["first"]
+    assert (root / "releases" / "linked").is_symlink()
+
+
 def test_failed_checks_leave_current_release_in_place(tmp_path):
     root = tmp_path / "website"
     first = bundle(tmp_path, "first")

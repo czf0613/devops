@@ -196,6 +196,87 @@ def test_transfer_verification_rejects_a_mismatched_remote_image(monkeypatch):
         deploy.transfer(entry)
 
 
+SERVER = "devops.kevinc.ltd/core/devops"
+GATEWAY = "devops.kevinc.ltd/core/devops-gateway"
+
+
+def remote_images(monkeypatch, listing, active=""):
+    calls = []
+
+    def ssh(command, *, capture=False, input=None):
+        calls.append(command)
+        if "docker image ls" in command:
+            return listing
+        if "docker ps -a" in command:
+            return active
+        return ""
+
+    monkeypatch.setattr(deploy, "ssh", ssh)
+    return calls
+
+
+def test_image_cleanup_keeps_live_and_previous_release(monkeypatch):
+    listing = "\n".join(
+        [
+            f"{SERVER}\t48d6acf-dirty-20261115T135811Z",
+            f"{SERVER}\t0cfa8bd-20261123T161207Z",
+            f"{SERVER}\t83ed567-20261130T071105Z",
+            f"{SERVER}\t27d63da-20261130T161700Z",
+            f"{SERVER}\t22f4015-20261130T162226Z",
+            f"{SERVER}\tlatest",
+            f"{GATEWAY}\t60e9a9b-20261118T200722Z",
+            f"{GATEWAY}\tc99b0c4-20261128T130924Z",
+            f"{GATEWAY}\t83ed567-20261130T071105Z",
+            f"{GATEWAY}\ta3af566-20261201T094959Z",
+            "registry\t3.1.2",
+        ]
+    )
+    images = {
+        "server": {"tag": f"{SERVER}:22f4015-20261130T162226Z"},
+        "gateway": {"tag": f"{GATEWAY}:a3af566-20261201T094959Z"},
+    }
+    calls = remote_images(
+        monkeypatch,
+        listing,
+        f"{SERVER}:22f4015-20261130T162226Z\n{GATEWAY}:a3af566-20261201T094959Z",
+    )
+    removed, failed = deploy.prune_images(images)
+    assert failed == []
+    assert removed == [
+        f"{SERVER}:83ed567-20261130T071105Z",
+        f"{SERVER}:0cfa8bd-20261123T161207Z",
+        f"{SERVER}:48d6acf-dirty-20261115T135811Z",
+        f"{GATEWAY}:c99b0c4-20261128T130924Z",
+        f"{GATEWAY}:60e9a9b-20261118T200722Z",
+    ]
+    assert all("latest" not in call and "registry" not in call for call in calls)
+
+
+def test_image_cleanup_never_removes_an_image_used_by_a_container(monkeypatch):
+    listing = "\n".join(
+        [
+            f"{SERVER}\t48d6acf-dirty-20261115T135811Z",
+            f"{SERVER}\t0cfa8bd-20261123T161207Z",
+            f"{SERVER}\t83ed567-20261130T071105Z",
+            f"{SERVER}\t27d63da-20261130T161700Z",
+            f"{SERVER}\t22f4015-20261130T162226Z",
+        ]
+    )
+    images = {"server": {"tag": f"{SERVER}:22f4015-20261130T162226Z"}}
+    remote_images(
+        monkeypatch,
+        listing,
+        f"{SERVER}:22f4015-20261130T162226Z\n{SERVER}:83ed567-20261130T071105Z",
+    )
+    removed, failed = deploy.prune_images(images)
+    assert failed == []
+    assert f"{SERVER}:83ed567-20261130T071105Z" not in removed
+    assert removed == [
+        f"{SERVER}:0cfa8bd-20261123T161207Z",
+        f"{SERVER}:48d6acf-dirty-20261115T135811Z",
+    ]
+
+
 def test_registry_activation_requires_server(monkeypatch):
     monkeypatch.setattr(deploy, "read_env", lambda path: dict(SETTINGS))
     with pytest.raises(deploy.DeploymentError, match="requires the server"):

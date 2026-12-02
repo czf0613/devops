@@ -150,7 +150,7 @@ uv run --project server python scripts/deploy_website.py publish --host devops
   assets/                  # 各版本内容哈希资源，供已打开的页面继续加载
 ```
 
-必须挂载父目录，不能只挂载 `current`：Docker 会解析挂载时的软链接，导致后续切换不可见。发布保留旧目录和旧 assets，不自动清理，以免影响旧标签页；按磁盘维护策略另行清理。
+必须挂载父目录，不能只挂载 `current`：Docker 会解析挂载时的软链接，导致后续切换不可见。发布成功后 `releases/` 只保留当前和上一版，更早的自动清理；`assets/` 保留全部内容哈希文件，供已打开页面继续懒加载，不要清空。
 
 从包含前端的旧 Gateway 镜像升级时，先备份部署 Compose，并在服务器将旧 assets 复制到新的共享目录，再运行 `publish --prepare-only`。下面的复制仅用于第一次迁移、尚未发布新静态目录时：
 

@@ -1,6 +1,6 @@
 # 项目上下文与交接
 
-更新日期：**2026-11-19（Asia/Shanghai）**。最新阶段、发布与验收见文末记录；本文件保留历史快照，不能用旧段落推断当前运行状态。DevOps 仅以桌面为开发和验收目标，不安排手机适配或窄屏检查。
+更新日期：**2026-12-02（Asia/Shanghai）**。最新阶段、发布与验收见文末记录；本文件保留历史快照，不能用旧段落推断当前运行状态。DevOps 仅以桌面为开发和验收目标，不安排手机适配或窄屏检查。
 
 先读 [README.md](README.md) 获取运行入口，再读 [AGENTS.md](AGENTS.md) 的工作规则和 [CODEMAP.md](CODEMAP.md) 的代码导航。需求跟踪沿用历史 Issue #22（已归档在旧仓库），其正文已在本次整理中从早期设计更新为实际实现与后续待办。这里记录阶段状态，不替代当前代码、数据库迁移或现场检查。
 
@@ -24,7 +24,7 @@
 | 网关 | TCP 443 的 HTTP/1.1 / HTTP/2 + UDP 443 的 HTTP/3，保留 Brotli、同一 TLS / ACL | IPv6 外网验收受客户端网络条件限制；不启用 TLS 0-RTT |
 | 网站 | DevOps 产品名称、深色主题、可折叠侧栏、工作台二级菜单、两行列表简介、紧凑仓库页头、统一成员面板、角色预设 / 自定义、固定设备列表区域、成功提示自动关闭 | 浏览器视觉验收与 jsdom 单测是不同验证层级 |
 | CLI / SDK | TypeScript + Node.js CLI、PKCE / device 授权、系统凭据库、多 origin、多账号、gh 风格仓库 / Issue / PR / workflow / run 命令、JSON、原生 API SDK | 非 gh 全量兼容；jq 依赖系统可执行文件；仅整次 CI 重跑，未实现 release / fork / template |
-| 发布 | 测试服务器按组件 Buildx 构建 arm64 + amd64 / push / pull / up，按原生架构核验镜像；网站独立上传；可选备份和迁移 | 当前一键入口只针对 `ssh kdevops`；没有自动回滚或历史资源清理 |
+| 发布 | 测试服务器按组件在本机构建 `linux/amd64` 镜像，`docker save` / SSH / `docker load` 并核对 image ID；网站独立上传；健康核验后镜像与 release 各保留当前和上一版 | 当前一键入口只针对 `ssh kdevops`；没有自动回滚 |
 
 ## 已确定的行为与设计变化
 
@@ -664,3 +664,19 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 签发：`acme.sh --issue --force -d devops.kevinc.ltd -w /dockerdata/gateway/acme --keylength ec-256` 走 ZeroSSL HTTP-01 成功（2026-12-01 ~ 2027-03-01，serial `34A272D2…`）。本次 `--issue` 只签发未安装（`Le_InstallCertSuccessTime` 未变、`/dockerdata/gateway/cer` 仍是旧证书），随后执行一次 `--install-cert --reloadcmd /dockerdata/ssl/post_update.sh` 补齐安装与钩子。
 - 续期验收：`acme.sh --renew -d devops.kevinc.ltd --force` 自动完成 HTTP-01 验证、覆盖安装和 `post_update.sh`（`nginx -t` + reload），master PID 10 不变、worker 换新，公网 IPv4 / IPv6 与 HTTP/3 均返回新证书 serial。下次自动续期 `2027-02-15T09:53:12Z`（ARI），cron 未改动。
 - 清理（2026-12-01）：删除 `/root/.acme.sh/kevinc.ltd_ecc`（已无有效配置的通配符证书副本），并从 `/root/.acme.sh/account.conf` 移除 `SAVED_Ali_Key` / `SAVED_Ali_Secret`；删除前确认 `acme.sh --list` 只剩 `devops.kevinc.ltd`、没有证书使用 `dns_ali`、也没有外部文件引用该目录或凭据。清理后 `acme.sh --cron` 只处理 `devops.kevinc.ltd` 并按续期时间跳过，证书文件与续期配置不变，公网 HTTPS 200 / HTTP 301 正常。
+
+## 2026-12-02：发布只保留两个镜像与网站 release 版本
+
+- 现象：`scripts/deploy.py` 每次发布都生成唯一 `<短提交>[-dirty]-<UTC时间>` 标签，用 `docker save` / `ssh` / `docker load` 传到服务器；`compose up` 只替换容器，发布链路没有 `docker image prune` / `docker rmi`。现场服务器已累积 33 个镜像（3 个在用、30 个旧发布），`docker system df` 2.305 GB、可回收 1.04 GB；网站 `releases/` 同样只增不减（13 个、11 MB）。旧镜像全部带 tag，所以不带 `-a` 的 `docker image prune` 不会删除任何东西。
+- 处理：`scripts/deploy.py` 在 `verify()` 成功后按 `devops.kevinc.ltd/core/devops[-gateway]` 精确匹配 release tag，每个组件保留当前和上一版，删除更早 tag；任何容器引用的镜像都跳过，单个 tag 删除失败只告警，不回滚已完成的发布。`scripts/deploy_website.py` 在 `current` 切换后清理更早 release，保留当前 + 上一版，并新增内部 `prune` 子命令；共享内容哈希 `assets/` 全部保留，避免已打开页面懒加载 404。
+- 设计取舍：保留 2 个版本覆盖一次回滚；清理只发生在健康核验 / 切换成功之后，失败路径不提前删除发布前版本；本机镜像和 buildx 缓存不在发布脚本内处理（与其他项目共享，另行维护）。
+- 验证：`test_deploy.py` / `test_website_deploy.py` 26 项通过，新增保留窗口、容器引用保护、软链接跳过用例；Ruff check / format 通过；先用服务器真实镜像清单做只读预演，再按同一函数执行清理。
+- 现场清理：镜像 33 → 5（2 server + 2 gateway + `registry:3.1.2`），`docker system df` 2.305 GB → 639.9 MB，`/var/lib/containerd` 2.2 GB → 614 MB，根分区已用 11 GB → 9.3 GB（38 GB 可用）；网站 release 13 → 2（11 MB → 1.7 MB），451 个共享 assets / 4.5 MB 保留。`/release.json` 仍为 `20261201T085427Z-9511223-152c57`，服务器内部 readiness 的 database / redis 均 connected，5 个容器 running + healthy。
+- 未发布新镜像：本轮只修改脚本、测试和文档并清理既有资源，没有执行 `./deploy.sh`、没有提交或推送；下次 server / gateway / website 发布会自动执行同一保留策略。
+
+## 2026-12-02：服务器状态页单独显示 Registry 占用
+
+- 需求：管理员「服务器运行状态」页的「数据目录」原来只有 Git 仓库数据，需要单独列出 Docker Registry 占用。
+- 约束：server 容器从不挂载镜像数据（registry/README 的安全边界），不能像 Git 目录那样直接扫描。
+- 实现：`registry_gc_worker` 已有的存储访问权限上，每 10 分钟执行 `du -sk <数据目录>/data`，把字节数与测量时间写入 `registry_gc_worker.storage_bytes` / `storage_measured_at`（迁移 `0021_registry_storage_usage`）；`GET /api/admin/system` 读取该行并返回 `registry: {bytes, measured_at}`；状态页在「数据目录」下新增「Docker Registry 数据」，注明由 registry-gc 每 10 分钟统计。
+- 验证：`test_system.py` 3 项（含 Registry 数值透传与 `registry: null`）、`test_migrations.py`、Registry 相关套件、website `system.test.ts` 与生产构建通过。

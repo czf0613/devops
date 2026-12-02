@@ -15,6 +15,7 @@ import secrets
 import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -24,6 +25,11 @@ from pathlib import Path, PurePosixPath
 DEVOPS = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = "/dockerdata/gateway/website"
 DEFAULT_URL = "https://devops.kevinc.ltd"
+# Keep the live release and its predecessor for rollback; older ones are removed
+# after current switches. Shared content-hashed assets stay because already-open
+# tabs may still request lazy chunks from them.
+KEEP_RELEASES = 2
+RELEASE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}")
 
 
 def digest(path):
@@ -65,8 +71,58 @@ def package(dist, archive, release):
         bundle.addfile(info, io.BytesIO(marker))
 
 
+def prune_releases(root, keep=KEEP_RELEASES):
+    """Remove releases outside the retention window.
+
+    The live release is never removed. Symlinks and non-release entries are
+    skipped instead of deleted, and shared content-hashed ``assets`` stay so
+    already-open tabs can still load their lazy chunks.
+    """
+    if keep < 1:
+        raise ValueError("At least one release must be retained")
+    releases = root / "releases"
+    current = root / "current"
+    if not current.is_symlink():
+        raise ValueError("current must be a symlink")
+    live = current.resolve()
+    if live.parent != releases.resolve() or not live.is_dir():
+        raise ValueError("current must point at a release directory")
+    names = sorted(
+        (
+            path.name
+            for path in releases.iterdir()
+            if not path.is_symlink()
+            and path.is_dir()
+            and RELEASE_NAME.fullmatch(path.name)
+        ),
+        reverse=True,
+    )
+    if live.name not in names:
+        raise ValueError("current release is missing")
+    retained = {live.name}
+    for name in names:
+        if len(retained) >= keep:
+            break
+        retained.add(name)
+    removed, failed = [], []
+    for name in names:
+        if name in retained:
+            continue
+        try:
+            shutil.rmtree(releases / name)
+        except OSError as error:
+            failed.append(name)
+            print(
+                f"Warning: could not remove old release {name}: {error}",
+                file=sys.stderr,
+            )
+        else:
+            removed.append(name)
+    return removed, failed
+
+
 def install(root, archive, checksum, release):
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}", release):
+    if not RELEASE_NAME.fullmatch(release):
         raise ValueError("Invalid release name")
     if digest(archive) != checksum:
         raise ValueError("Uploaded archive checksum mismatch")
@@ -131,10 +187,16 @@ def install(root, archive, checksum, release):
             pointer = root / f".current-{release}"
             pointer.symlink_to(f"releases/{release}")
             os.replace(pointer, current)
+            pruned, prune_failed = prune_releases(root)
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
-    return {"release": release, "root": str(root)}
+    return {
+        "release": release,
+        "root": str(root),
+        "pruned": pruned,
+        "prune_failed": prune_failed,
+    }
 
 
 def verify(url, release):
@@ -256,11 +318,19 @@ def main():
     unpack.add_argument("--archive", type=Path, required=True)
     unpack.add_argument("--checksum", required=True)
     unpack.add_argument("--release", required=True)
+    prune = actions.add_parser(
+        "prune", help="Internal: remove releases outside the retention window"
+    )
+    prune.add_argument("--root", type=Path, required=True)
+    prune.add_argument("--keep", type=int, default=KEEP_RELEASES)
     args = parser.parse_args()
     if args.action == "publish":
         publish(args)
     elif args.action == "verify":
         verify(args.url, args.release)
+    elif args.action == "prune":
+        removed, failed = prune_releases(args.root, args.keep)
+        print(json.dumps({"pruned": removed, "prune_failed": failed}))
     else:
         print(json.dumps(install(args.root, args.archive, args.checksum, args.release)))
 

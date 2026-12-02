@@ -27,7 +27,7 @@ from devops_server.database import build_engine
 from devops_server.models import AuditEvent
 from devops_server.registry_client import RegistryClient
 from devops_server.registry_gc_health import HEARTBEAT
-from devops_server.registry_models import RegistryGCRun, RegistryNamespace
+from devops_server.registry_models import RegistryGCRun, RegistryGCWorker, RegistryNamespace
 
 ROOT = Path("/var/lib/registry")
 CONFIG = Path("/etc/distribution/config.yml")
@@ -343,6 +343,32 @@ def prune(root=ROOT):
         return names
 
 
+def measured_bytes(root=ROOT):
+    """Size of the registry data directory, measured where the storage is mounted."""
+    try:
+        result = subprocess.run(
+            ["du", "-sk", str(root / "data")],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env={"PATH": os.defpath},
+        )
+        return int(result.stdout.split()[0]) * 1024
+    except OSError, IndexError, ValueError, subprocess.SubprocessError:
+        return None
+
+
+def record_storage(engine, size):
+    if size is None:
+        return
+    with Session(engine) as db, db.begin():
+        db.execute(
+            update(RegistryGCWorker)
+            .where(RegistryGCWorker.id == 1)
+            .values(storage_bytes=size, storage_measured_at=service.now())
+        )
+
+
 def record_pruned(engine, names):
     if not names:
         return
@@ -378,6 +404,7 @@ def main():
                 if time.monotonic() - last_prune >= PRUNE_INTERVAL:
                     pruned = prune(ROOT)
                     record_pruned(engine, pruned)
+                    record_storage(engine, measured_bytes(ROOT))
                     last_prune = time.monotonic()
                     if pruned:
                         LOG.info("Pruned %d untagged repositories", len(pruned))
