@@ -680,3 +680,6 @@ Gateway、官方 Registry、PG / Redis 镜像与原挂载保持不变；六个�
 - 约束：server 容器从不挂载镜像数据（registry/README 的安全边界），不能像 Git 目录那样直接扫描。
 - 实现：`registry_gc_worker` 已有的存储访问权限上，每 10 分钟执行 `du -sk <数据目录>/data`，把字节数与测量时间写入 `registry_gc_worker.storage_bytes` / `storage_measured_at`（迁移 `0021_registry_storage_usage`）；`GET /api/admin/system` 读取该行并返回 `registry: {bytes, measured_at}`；状态页在「数据目录」下新增「Docker Registry 数据」，注明由 registry-gc 每 10 分钟统计。
 - 验证：`test_system.py` 3 项（含 Registry 数值透传与 `registry: null`）、`test_migrations.py`、Registry 相关套件、website `system.test.ts` 与生产构建通过。
+- 发布：`./deploy.sh server` 与 `make website-deploy`。server / worker / registry-gc 为 `devops.kevinc.ltd/core/devops:91ac7c4-20261202T070304Z`，迁移 `0021_registry_storage_usage` 已应用；网站 release `20261202T070656Z-91ac7c4-95c78c`（旧 release `20261130T155044Z-59d7858-2064d9` 自动清理），readiness 正常。
+- 现场核对：worker 启动后立即写入 `storage_bytes = 6132297728`（约 5.7 GiB）、`measured_at` 为测量时刻；在 server 容器内调用 `system_status.collect(settings, db)` 返回 `registry: {bytes: 6132297728, measured_at: ...}`；线上 `SystemStatusView` chunk 含「Docker Registry 数据」「registry-gc 每 10 分钟统计」。
+- 说明：该值每 10 分钟刷新一次，worker 停止时页面保留上次数值并显示测量时间，不做「实时」承诺；server 容器仍不挂载镜像数据。
