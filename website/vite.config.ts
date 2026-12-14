@@ -8,6 +8,9 @@ if (!runnerVersion) throw new Error('Runner version is missing')
 export default defineConfig({
   plugins: [vue()],
   define: { 'import.meta.env.VITE_RUNNER_VERSION': JSON.stringify(runnerVersion) },
+  build: {
+    sourcemap: false,
+  },
   server: {
     host: '127.0.0.1',
     port: 5188,

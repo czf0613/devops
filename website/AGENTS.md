@@ -22,4 +22,5 @@
 
 行为变更运行相关 Vitest 与生产构建；布局修改用构建及必要的真实浏览器检查验证。jsdom 的尺寸 / dialog 替身不能作为 Safari 视觉验收证据。依赖变更同步 `pnpm-lock.yaml`，不要提交 `dist/`、`node_modules/` 或 IDE 私有状态。 `public/setup-git.sh` / `setup-git.ps1` 随网站发布为 `/setup-git.sh`、`/setup-git.ps1`，是客户端 Git 配置的唯一实现（`gateway/configure-gcm.sh` 只是封装）：保持 POSIX sh / PowerShell 5.1 兼容，只写当前用户 `credential.<origin>.*`（无头机额外 `credential.credentialStore`），不读取或输出 Token；Guide 用一键命令，不再逐行复制配置，改动用 `server/tests/test_git_setup_scripts.py` 验证。
 
+- Vite 构建必须显式禁用 source map（`build.sourcemap: false`），生产产物不得包含 `.map` 文件或 `sourceMappingURL`；不要按 mode 放开构建映射。
 - Issue / PR Markdown 使用独立讨论渲染器，引用解析只能来自当前 ACL 下的 API 结果；不在代码、转义内容或已有链接内重复替换。审阅草稿、未发表附件不能暴露给其他成员。Issue 移交后的原正文引用需保持原仓库上下文。

@@ -22,7 +22,7 @@ pnpm --dir website build
 pnpm --dir website preview
 ```
 
-`build` 已包含 `vue-tsc -b`，产物位于 `dist/`。`preview` 是本机 `127.0.0.1:4188` 的构建预览工具，不作为生产部署方式。当前没有单独的 ESLint / Prettier 脚本，不要记录不存在的检查命令。
+`build` 已包含 `vue-tsc -b`，产物位于 `dist/`，构建配置显式关闭 source map，不输出 `.map` 文件；该选项只影响打包，不改变 `dev` 开发模式。`preview` 是本机 `127.0.0.1:4188` 的构建预览工具，不作为生产部署方式。当前没有单独的 ESLint / Prettier 脚本，不要记录不存在的检查命令。
 
 `public/` 下除图标外还有客户端 Git 配置脚本 `setup-git.sh` / `setup-git.ps1`：它们原样进入 `dist/`，由 Gateway 用精确 location 提供为 `/setup-git.sh`、`/setup-git.ps1`，文件缺失返回 404 而不是 SPA HTML。脚本必须保持 POSIX sh / PowerShell 5.1 兼容，只写当前用户全局配置的 `credential.<origin>.*`（无头机额外 `credential.credentialStore`），不得读取、输出或保存 Token；修改后运行 `server/tests/test_git_setup_scripts.py`。脚本随网站 release 原子切换，回滚网站会同时回滚脚本。
 
@@ -119,6 +119,7 @@ Git 客户端授权只显示最近 100 条未撤销记录，撤销成功后立�
 | `tests/repository-activity-authorizations.test.ts` | 仓库条目、提交趋势加载 / 空值 / 错误 / 截断 / 过时响应、未撤销授权与撤销后移除 |
 | `tests/repository-clone-menu.test.ts` | 克隆面板关闭 / 焦点恢复、完整地址复制、反馈清理及复制失败 |
 | `tests/system.test.ts` | 管理员服务器状态指标、数据目录、刷新失败保留旧快照 |
+| `tests/build-config.test.ts` | 生产构建显式禁用 source map |
 
 聚焦测试示例：
 
