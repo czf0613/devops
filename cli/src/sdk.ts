@@ -65,6 +65,33 @@ export interface Repository {
   updated_at: string
   permissions: { is_owner: boolean; is_admin: boolean; access: string; role: string }
 }
+export interface RegistryNamespace {
+  id: number
+  name: string
+  repository_id: number
+  enabled: boolean
+  version: number
+  created_at: string
+}
+export interface RegistryNamespaces {
+  enabled: boolean
+  host: string
+  username: string
+  items: RegistryNamespace[]
+}
+export interface RegistryImage {
+  name: string
+  reference: string
+}
+export interface RegistryTag {
+  tag: string
+  digest?: string
+  media_type?: string
+  size_bytes?: number
+  platforms?: string[]
+  attestation_count?: number
+  missing?: boolean
+}
 export interface Item {
   id: number
   number: number
@@ -246,6 +273,25 @@ export class DevOpsClient {
       method: 'POST',
       body: { name, description },
     })
+  }
+  registry(repo: number) {
+    return this.request<RegistryNamespaces>(`/api/repositories/${repo}/registry`)
+  }
+  registryImages(repo: number, namespace: number) {
+    return this.pages<RegistryImage>(
+      `/api/repositories/${repo}/registry/namespaces/${namespace}/images`,
+    )
+  }
+  registryTags(repo: number, namespace: number, image: string) {
+    return this.pages<RegistryTag>(
+      `/api/repositories/${repo}/registry/namespaces/${namespace}/tags?image=${encodeURIComponent(image)}`,
+    )
+  }
+  deleteRegistryManifest(repo: number, namespace: number, image: string, digest: string) {
+    return this.request<null>(
+      `/api/repositories/${repo}/registry/namespaces/${namespace}/manifest?image=${encodeURIComponent(image)}`,
+      { method: 'DELETE', body: { digest } },
+    )
   }
   item(repo: number, number: number) {
     return this.request<Item>(`/api/repositories/${repo}/items/${number}`)

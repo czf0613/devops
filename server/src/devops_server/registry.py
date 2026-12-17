@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import Field, StrictBool, field_validator, model_validator
 from sqlalchemy import func, or_, select, update
 
-from devops_server.dependencies import Authenticated, Database
+from devops_server.dependencies import Authenticated, Database, RepositoryAuthenticated
 from devops_server.models import Repository, User
 from devops_server.registry_client import RegistryClient
 from devops_server.registry_models import RegistryCredential, RegistryNamespace
@@ -281,7 +281,7 @@ def my_registry_repositories(
 
 
 @router.get("/api/repositories/{repository_id}/registry")
-def namespaces(repository_id: int, request: Request, actor: Authenticated, db: Database):
+def namespaces(repository_id: int, request: Request, actor: RepositoryAuthenticated, db: Database):
     repo = live_repository(db, repository_id, actor.user.id)
     rows = db.scalars(
         select(RegistryNamespace)
@@ -443,7 +443,7 @@ def images(
     repository_id: int,
     namespace_id: int,
     request: Request,
-    actor: Authenticated,
+    actor: RepositoryAuthenticated,
     db: Database,
     page: int = Query(1, ge=1),
 ):
@@ -466,7 +466,7 @@ def tags(
     namespace_id: int,
     image: str,
     request: Request,
-    actor: Authenticated,
+    actor: RepositoryAuthenticated,
     db: Database,
     page: int = Query(1, ge=1),
 ):
@@ -498,7 +498,7 @@ def delete_manifest(
     image: str,
     body: DeleteManifest,
     request: Request,
-    actor: Authenticated,
+    actor: RepositoryAuthenticated,
     db: Database,
 ):
     ns = image_namespace(db, repository_id, namespace_id, actor.user.id, owner=True)

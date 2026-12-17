@@ -16,6 +16,7 @@ import { accessToken, login, openBrowser, revoke, OAuthError } from './auth.js'
 import { currentHost, logout, switchAccount } from './storage.js'
 import { registerCI, pollInterval } from './ci.js'
 import { checkFields, checkJSON } from './ci-output.js'
+import { registerRegistry } from './registry.js'
 import { clientFor, context, git, parseRepo, positive, runGit, type Options } from './context.js'
 import {
   clean,
@@ -31,7 +32,7 @@ import {
 
 const program = new Command()
   .name('devops')
-  .description('DevOps repository, issue, pull request and CI CLI')
+  .description('DevOps repository, issue, pull request, CI and registry CLI')
   .version(createRequire(import.meta.url)('../package.json').version)
   .option('--hostname <origin>', 'DevOps origin including optional port (or DEVOPS_HOST)')
   .option('-R, --repo <repository>', 'OWNER/REPO, HOST/OWNER/REPO or repository URL')
@@ -782,6 +783,7 @@ act(
 )
 
 registerCI(program)
+registerRegistry(program)
 
 try {
   await program.parseAsync()

@@ -11,4 +11,5 @@
 - `files` 仅发布 dist / README，包发布器额外验证白名单；包内不能加入配置、凭据、服务器源代码或安装时执行脚本。
 - 版本发布不可覆盖不同字节；CLI、website、server 独立维护版本，不强制相等；CLI 显示版本和网站指南从 CLI 的 package.json 读取，不能另写常量。锁文件必须维护。
 - CI 命令与原生 SDK 分层；`workflow run --json` 读取 stdin 输入，其他查询的 `--json` 选择输出字段。运行状态映射为 gh status / conclusion，不伪造时间、工作流 ID 或 attempt；取消是请求，重跑返回新 run ID。产物流式下载须校验路径 / 大小 / SHA-256，不覆盖已有文件。
+- Registry 命令复用 CLI OAuth 与仓库 ACL，不读取本机 Docker 凭据；只提供 `list` 与按 digest（或先由 tag 解析）删除 manifest。namespace 写操作、Docker 令牌管理和管理员 GC 不开放给 CLI。
 - 验证：`pnpm test`，随后从仓库根运行 `uv run --project server pytest server/tests/test_cli_http.py server/tests/test_cli_ci_http.py server/tests/test_cli_oauth.py server/tests/test_cli_deploy.py`。包安装检查在临时目录执行，不改用户全局安装/Git 配置。

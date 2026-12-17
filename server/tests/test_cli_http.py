@@ -10,9 +10,12 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+from conftest import mutate
 from test_cli_oauth import cli_tokens
 from test_cli_oauth import workspace as cli_workspace
 from test_collaboration_pulls import commit, drain
+
+from devops_server.registry_client import RegistryClient
 
 
 @pytest.fixture
@@ -20,7 +23,7 @@ def workspace(system):
     return cli_workspace.__wrapped__(system)
 
 
-def test_cli_real_http_issue_pr_and_scoped_auth(workspace, tmp_path):
+def test_cli_real_http_issue_pr_and_scoped_auth(workspace, tmp_path, monkeypatch):
     entry = Path(__file__).parents[2] / "cli" / "dist" / "main.js"
     if not entry.is_file():
         pytest.skip("Build devops/cli before the real HTTP CLI integration test")
@@ -131,6 +134,51 @@ def test_cli_real_http_issue_pr_and_scoped_auth(workspace, tmp_path):
             json.loads(cli("issue", "view", "1", "-R", "owner/example", "--json", "state"))["state"]
             == "CLOSED"
         )
+        workspace.settings.registry_enabled = True
+        created_namespace = mutate(
+            workspace.people["owner"][1],
+            "POST",
+            workspace.path + "/registry/namespaces",
+            {"name": "example"},
+        )
+        assert created_namespace.status_code == 201, created_namespace.text
+        digest = "sha256:" + "a" * 64
+        removed = []
+        monkeypatch.setattr(RegistryClient, "images", lambda self, namespace: [namespace + "/app"])
+        monkeypatch.setattr(RegistryClient, "tags", lambda self, name: ["v1"])
+        monkeypatch.setattr(
+            RegistryClient,
+            "manifest",
+            lambda self, name, tag: {
+                "digest": digest,
+                "media_type": "application/vnd.oci.image.manifest.v1+json",
+                "size_bytes": 42,
+                "platforms": ["linux/amd64"],
+                "attestation_count": 0,
+            },
+        )
+        monkeypatch.setattr(
+            RegistryClient, "delete", lambda self, name, target: removed.append((name, target))
+        )
+        images = json.loads(
+            cli(
+                "registry",
+                "list",
+                "--json",
+                "repository,namespace,image,tag,digest",
+            )
+        )
+        assert images == [
+            {
+                "repository": "owner/example",
+                "namespace": "example",
+                "image": "app",
+                "tag": "v1",
+                "digest": digest,
+            }
+        ]
+        cli("registry", "delete", "example/app:v1", "--yes")
+        assert removed == [("example/app", digest)]
         cli("api", "/api/users", expected=4)
         workspace.limiter.client.delete(workspace.limiter.keys("owner@example.com", "127.0.0.1")[2])
         cli("repo", "archive", "owner/example", "--request-code")

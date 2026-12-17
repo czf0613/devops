@@ -279,7 +279,7 @@ Git 授权面板隐藏已撤销记录但保留数据库历史；GCM 的 Git acce
 
 Git LFS 使用现有 Git OAuth，支持 Batch / Basic 上传、下载和 verify，单对象上限 5 GiB。文件按仓库 ID 隔离、流式上传、校验 SHA-256 与大小后原子保存；归档禁止上传，移交和删除遵循仓库权限。使用方式及备份边界见 [Gateway LFS 文档](gateway/README.md#git-lfs)。
 
-工作台在工程仓库下提供“镜像管理”，按本人仓库关系汇总 namespace，可筛选绑定状态、为自己拥有且未归档的 repo 创建 namespace，并管理各 namespace 的镜像与标签。repo 内归档 / 取消归档、移交、删除也需逐次验证本人邮箱；CLI 同样执行服务端验证。
+工作台在工程仓库下提供“镜像管理”，按本人仓库关系汇总 namespace，可筛选绑定状态、为自己拥有且未归档的 repo 创建 namespace，并管理各 namespace 的镜像与标签。CLI 的 `registry list` / `registry delete` 复用 CLI OAuth 与仓库 ACL，可列出可见镜像并按 tag 解析 digest 后删除 manifest；Docker 令牌管理、namespace 写操作和系统 GC 仍只在网页完成。repo 内归档 / 取消归档、移交、删除也需逐次验证本人邮箱；CLI 同样执行服务端验证。
 
 管理员菜单包含人员管理、操作记录、Registry 管理与仓库管理。仓库管理可强制修改成员、读写 / 管理权限、拥有者、归档状态及软删除；仓库与 Registry 管理的每次写操作都需要验证当前管理员邮箱。菜单显隐之外，前端路由守卫与后端每次请求的权限校验继续生效。自定义下拉框的键盘与 ARIA 设计参考 [WAI-ARIA 单选组合框模式](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)。
 

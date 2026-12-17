@@ -1,6 +1,6 @@
 # Docker Registry
 
-官方 CNCF Distribution 保存镜像；现有 Gateway 的 `/v2/` 接收 Docker 请求，每次通过后端查询数据库中的专用令牌、账号、repo ACL 和 namespace 归属。没有 JWT 权限快照或权限缓存，不需要 DevOps CLI 登录。
+官方 CNCF Distribution 保存镜像；现有 Gateway 的 `/v2/` 接收 Docker 请求，每次通过后端查询数据库中的专用令牌、账号、repo ACL 和 namespace 归属。没有 JWT 权限快照或权限缓存，不需要 DevOps CLI 登录。CLI 的 `registry list` / `delete` 管理镜像时走独立的 CLI OAuth 与仓库 ACL，见下文。
 
 ## 使用
 
@@ -36,11 +36,17 @@ Docker 令牌只关联用户，不接受指定 repo 的创建参数。项目尚�
 | 转移 namespace | 同时拥有来源和目标 repo，两者均未删除且未归档 |
 | 系统级查询、解绑 / 重新分配 namespace | 全局 admin，通过系统管理的 Registry 管理入口；修改前验证本人邮箱，目标 repo 未删除且未归档 |
 | 删除 namespace 及其全部镜像 | 全局 admin，单次邮箱验证码；原子关闭访问，维护窗口 GC 清理全部镜像 |
-| 删除 manifest digest | repo 拥有者且未归档；直接 Docker API 还要求读写令牌 |
+| 删除 manifest digest | repo 拥有者且未归档；直接 Docker API 还要求读写令牌，CLI 还要求 `api:write` |
+| CLI 列出镜像 / 标签 | CLI OAuth `api:read` 且当前账号对 repo 有读权限 |
+| CLI 按 digest 删除 manifest | CLI OAuth `api:write`、repo 拥有者且未归档；不接受 Docker 令牌 |
 
 mount 的来源无权访问、已解绑或删除时，不读取或关联来源 blob；只要目标仍可写，Gateway 会去除 mount / from 参数，按普通上传返回 202，让 Docker / Buildx 上传本地持有的内容。这样旧构建缓存不会因来源收权而阻断向其他有权 namespace 推送。行为依据 [OCI mount 回退约定](https://github.com/opencontainers/distribution-spec/blob/main/spec.md#mounting-a-blob-from-another-repository)；来源直接读取和目标越权写入仍拒绝。
 
 全局 admin 可显式管理 namespace 归属，但不隐式获得镜像读写或 repo 内容访问权。岗位 role、repo `is_admin` 不额外授予镜像权限。归档仅可读，软删除拒绝读写，停用账号拒绝其全部 Docker 请求。Docker API 不接受 Cookie、Git / CLI OAuth Token 或旧系统兼容密码。
+
+## CLI 列表与删除
+
+`devops registry list` 和 `devops registry delete` 复用 CLI OAuth 与仓库 ACL，不读取本机 Docker 凭据，也不需要先 `docker login`。列表遍历当前账号可见仓库的已绑定且 enabled 的 namespace；删除接受 `namespace/image:tag` 或 `namespace/image@sha256:<digest>`，按 tag 删除时先解析 digest，再调用 `DELETE /api/repositories/{repository_id}/registry/namespaces/{namespace_id}/manifest`。`api:read` 只能列表，删除需要 `api:write` 且当前账号是 repo 拥有者、repo 未归档；普通写成员会收到 403。CLI 不提供 namespace 写入、Docker 令牌管理、系统管理和 GC，这些仍需网页 Cookie + CSRF 或管理员维护窗口。
 
 一个 repo 可关联多个 namespace，每个 namespace 同时归属一个 repo。namespace 全站唯一，遵循 Docker 仓库路径组件规则：小写字母 / 数字，以及中间的点、单个或双下划线、一个或多个短横线；首尾必须是字母或数字，最多 63 字符；镜像名为 `namespace/image`，image 可包含多层路径。解绑保留数据、归属和名称，其他用户不能抢注同名 namespace 获取旧镜像。源 repo 软删除后仍保留名称。**系统管理 → Registry 管理** 可筛选已绑定 / 未绑定（含原 repo 已删除），按 namespace / repo 搜索，在确认成员权限影响后解绑或分配到其他 repo。未绑定时展示上次归属，普通用户不能抢占；管理员操作有审计记录，并通过版本号检测并发修改。管理入口仅列出用于归属选择的 repo 名称，不返回其内容或成员。
 

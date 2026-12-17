@@ -392,6 +392,79 @@ def test_metadata_and_manifest_delete_use_same_live_acl(registry, monkeypatch):
     assert not registry.people["outsider"][1].get(registry.path + "/registry").status_code == 200
 
 
+def test_cli_bearer_lists_registry_and_deletes_manifest_only_for_owner(registry, monkeypatch):
+    from test_cli_oauth import bearer, cli_tokens
+
+    owner = registry.people["owner"][1]
+    manager = registry.people["manager"][1]
+    assert add(registry, "manager", access="write").status_code == 201
+    machine = registry.client()
+    owner_headers = bearer(cli_tokens(owner))
+    read_headers = bearer(cli_tokens(owner, scope="api:read"))
+    manager_headers = bearer(cli_tokens(manager))
+    calls = []
+    monkeypatch.setattr(RegistryClient, "images", lambda self, namespace: [namespace + "/app"])
+    monkeypatch.setattr(RegistryClient, "tags", lambda self, name: ["v1"])
+    monkeypatch.setattr(
+        RegistryClient,
+        "manifest",
+        lambda self, name, tag: {
+            "digest": DIGEST,
+            "media_type": "application/vnd.oci.image.manifest.v1+json",
+            "size_bytes": 42,
+            "platforms": ["linux/amd64"],
+            "attestation_count": 0,
+        },
+    )
+    monkeypatch.setattr(
+        RegistryClient, "delete", lambda self, name, digest: calls.append((name, digest))
+    )
+
+    assert machine.get(registry.path + "/registry", headers=owner_headers).status_code == 200
+    listed = machine.get(registry.registry_path + "/images", headers=owner_headers)
+    assert listed.status_code == 200
+    assert listed.json()["items"] == [{"name": "app", "reference": "testserver/example/app"}]
+    tags = machine.get(
+        registry.registry_path + "/tags", params={"image": "app"}, headers=owner_headers
+    )
+    assert tags.status_code == 200
+    assert tags.json()["items"][0]["digest"] == DIGEST
+    assert machine.get(registry.path + "/registry", headers=read_headers).status_code == 200
+    assert (
+        machine.request(
+            "DELETE",
+            registry.registry_path + "/manifest",
+            params={"image": "app"},
+            headers=read_headers,
+            json={"digest": DIGEST},
+        ).status_code
+        == 403
+    )
+    assert not calls
+    assert (
+        machine.request(
+            "DELETE",
+            registry.registry_path + "/manifest",
+            params={"image": "app"},
+            headers=manager_headers,
+            json={"digest": DIGEST},
+        ).status_code
+        == 403
+    )
+    assert not calls
+    assert (
+        machine.request(
+            "DELETE",
+            registry.registry_path + "/manifest",
+            params={"image": "app"},
+            headers=owner_headers,
+            json={"digest": DIGEST},
+        ).status_code
+        == 204
+    )
+    assert calls == [("example/app", DIGEST)]
+
+
 def test_disabled_registry_cannot_create_or_authenticate(registry):
     value = credential(registry)
     registry.settings.registry_enabled = False

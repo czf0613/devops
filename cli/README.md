@@ -1,19 +1,19 @@
-# DevOps CLI 1.1.0
+# DevOps CLI 1.2.0
 
-通过浏览器授权后管理 DevOps 仓库、Issue、Pull request 和 CI。命令入口为 `devops`，同时提供 TypeScript SDK。源码仓库可以保持私有；用户只需下载公开的 npm tarball。
+通过浏览器授权后管理 DevOps 仓库、Issue、Pull request、CI 和 Registry 镜像。命令入口为 `devops`，同时提供 TypeScript SDK。源码仓库可以保持私有；用户只需下载公开的 npm tarball。
 
 ## 安装
 
 需要 Node.js 22.12+，推荐 Node.js 24 LTS。无需 GitHub/npm 账号或源码仓库权限。
 
 ```sh
-npm install --global https://devops.kevinc.ltd/res/devops-cli/1.1.0.tgz
+npm install --global https://devops.kevinc.ltd/res/devops-cli/1.2.0.tgz
 devops --version
 devops auth login --web
 devops auth status
 ```
 
-运行依赖来自 npm 公共源。下载包同时提供 `1.1.0.tgz.sha256`。如全局目录不可写，请用 Node.js 版本管理器配置用户目录；无需更改网站权限。升级时安装新版本 URL；卸载用 `npm uninstall --global @kevinc/devops-cli`。
+运行依赖来自 npm 公共源。下载包同时提供 `1.2.0.tgz.sha256`。如全局目录不可写，请用 Node.js 版本管理器配置用户目录；无需更改网站权限。升级时安装新版本 URL；卸载用 `npm uninstall --global @kevinc/devops-cli`。
 
 ## 服务地址与仓库
 
@@ -80,6 +80,7 @@ devops api /api/repositories --paginate --slurp
 | pr | list、view、create、edit（通用字段）、comment、close、reopen、lock、unlock、ready、review、checks、diff、checkout、merge |
 | workflow | list / ls、view、run |
 | run | list / ls、view、watch、cancel、rerun、download |
+| registry | list、delete（按 tag 或 digest，最终按 digest 删除 manifest） |
 | api | 原生 API 请求、JSON 参数/stdin、分页、jq |
 
 兼容 gh 的常用命令名、参数、`-R`、`--body-file`、`--json field1,field2`、`--jq`，JSON 使用 camelCase 和 OPEN/CLOSED/MERGED。用于输出的 `--json` 不带字段可离线列出当前命令支持的字段。普通输出供人阅读，进度/错误在 stderr，JSON 在 stdout。列表自动分页至 `--limit`。不保证 gh 的全部命令与 GraphQL schema；不支持的选项明确报错，`--template`、release、fork 等尚未实现。`--jq` 使用系统 jq。`api` 和 SDK 返回原生 DevOps snake_case 字段。
@@ -125,6 +126,22 @@ devops pr checks 7 -R owner/example --required --watch --interval 3
 
 支持的 JSON 字段可用各命令裸 `--json` 查看。没有工作流数值 ID、run attempt / startedAt / updatedAt 等原生数据，因此不伪造这些 gh 字段；`pr checks` 当前提供 name / state / bucket / description / link。暂不支持 `workflow enable/disable`、`run delete`、`rerun --failed/--job/--debug`、`view --attempt/--log-failed`、按 actor / 日期筛选、跨 run 下载产物。`--job` 需要同时指定或选择所属 run；PR checks 需要显式 PR 编号 / URL。未知命令、参数或 JSON 字段直接报错。
 
+## Registry：镜像列表与 manifest 删除
+
+`registry` 命令复用当前 CLI OAuth、`-R` 和仓库 ACL，不需要本机执行过 `docker login`，也不读取 Docker 保存的 `dr_` 令牌。登录、pull、push 仍由原生 Docker 使用专用 Docker 令牌完成。
+
+```sh
+devops registry list --json repository,namespace,image,tag,digest,reference,sizeBytes
+devops registry list -R owner/example --json name,tag,digest
+devops registry delete example/app:v1 --yes
+devops registry delete example/app@sha256:<64位digest> --yes
+```
+
+- `registry list` 不指定 `-R` 时遍历当前账号可见的全部 repo，列出已绑定且 enabled 的 namespace 下的镜像与 tag；每个 tag 一行，未打 tag 的镜像保留一行（`tag` / `digest` 为 `null`）。支持 `--json [fields]`、`--jq`，裸 `--json` 离线列出字段。
+- `registry delete` 接受 `namespace/image:tag`、`namespace/image@sha256:<digest>`，也接受从列表复制的带 Registry 主机名 reference；`--yes` 必填。按 tag 删除时先读取当前 digest，再按 digest 删除 manifest；需要 `api:write`，且当前账号必须是目标 repo 拥有者、repo 未归档、namespace 仍绑定。普通写成员或只读令牌会收到服务端 403。
+- 删除一个 digest 会影响所有指向它的 tag；物理磁盘空间不会立即释放（等待管理员维护窗口 GC），也不会删除 namespace。`registry list` 只读，`devops auth login --scopes api:read` 创建的只读授权即可使用。
+- Docker 令牌管理、namespace 创建 / 绑定 / 解绑 / 转移 / 删除以及系统 GC 仍需在网页完成，这些接口不接受 CLI Bearer。
+
 ## SDK
 
 在项目中安装同一个 URL（去掉 `--global`），然后：
@@ -147,7 +164,7 @@ const detail = await client.run(repo.id, run.id) // 原生 state / workflow_path
 const recent = await client.runs(repo.id, { workflow: '.github/workflows/checks.yml', limit: 20 })
 ```
 
-SDK 提供类型化的仓库 / Issue / PR / CI 方法、通用 `request<T>`、`pages<T>`、`list<T>` 和携带 HTTP status / requestId 的 `APIError`。CI 还提供 `ciConfig`、`workflowSource`、`cancelRun`、`rerun`、`runLogs`（after 游标）和 `downloadArtifact`（流式 Response，调用方负责消费 / 取消及完整性校验）。它不读取浏览器 Cookie，不重试写请求，不跟随重定向。token provider 可由集成方管理生命周期；网页会话和管理用户接口不接受 CLI token。
+SDK 提供类型化的仓库 / Issue / PR / CI / Registry 方法、通用 `request<T>`、`pages<T>`、`list<T>` 和携带 HTTP status / requestId 的 `APIError`。Registry 方法包括 `registry`、`registryImages`、`registryTags` 和 `deleteRegistryManifest`。CI 还提供 `ciConfig`、`workflowSource`、`cancelRun`、`rerun`、`runLogs`（after 游标）和 `downloadArtifact`（流式 Response，调用方负责消费 / 取消及完整性校验）。它不读取浏览器 Cookie，不重试写请求，不跟随重定向。token provider 可由集成方管理生命周期；网页会话和管理用户接口不接受 CLI token。
 
 ## 开发与发布
 

@@ -414,3 +414,201 @@ test('repository lifecycle requires an email code, supports explicit delivery, a
     assert.equal((done.stdout + done.stderr).includes('123456'), false)
   } finally { await app.close() }
 })
+
+test('registry list walks visible repositories and pages of images and tags', async () => {
+  const seen = []
+  const app = await server((req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer synthetic')
+    const url = new URL(req.url, 'http://localhost')
+    seen.push(url.pathname + url.search)
+    if (url.pathname === '/api/repositories') {
+      return json(res, { items: [repository], total: 1, page: 1, page_size: 20 })
+    }
+    if (url.pathname === '/api/repositories/9/registry') {
+      return json(res, {
+        enabled: true,
+        host: 'registry.example.test',
+        username: 'owner',
+        items: [
+          {
+            id: 21,
+            name: 'example',
+            repository_id: 9,
+            enabled: true,
+            version: 1,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+          {
+            id: 22,
+            name: 'unbound',
+            repository_id: 9,
+            enabled: false,
+            version: 1,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      })
+    }
+    if (url.pathname === '/api/repositories/9/registry/namespaces/21/images') {
+      const page = Number(url.searchParams.get('page'))
+      return json(res, {
+        items: [
+          page === 1
+            ? { name: 'app', reference: 'registry.example.test/example/app' }
+            : { name: 'api', reference: 'registry.example.test/example/api' },
+        ],
+        total: 2,
+        page,
+        page_size: 1,
+      })
+    }
+    if (url.pathname === '/api/repositories/9/registry/namespaces/21/tags') {
+      const image = url.searchParams.get('image')
+      if (image === 'app') {
+        return json(res, {
+          items: [
+            {
+              tag: 'latest',
+              digest: 'sha256:' + '1'.repeat(64),
+              media_type: 'application/vnd.oci.image.manifest.v1+json',
+              size_bytes: 10,
+              platforms: ['linux/amd64'],
+            },
+            { tag: 'v1', digest: 'sha256:' + '2'.repeat(64), size_bytes: 20, platforms: [] },
+          ],
+          total: 2,
+          page: 1,
+          page_size: 20,
+        })
+      }
+      if (image === 'api') {
+        return json(res, { items: [], total: 0, page: 1, page_size: 20 })
+      }
+    }
+    json(res, { detail: 'not found' }, 404)
+  })
+  try {
+    const result = await cli(
+      [
+        'registry',
+        'list',
+        '--json',
+        'repository,namespace,image,name,tag,digest,reference,sizeBytes,platforms',
+      ],
+      { DEVOPS_HOST: app.origin, DEVOPS_TOKEN: 'synthetic' },
+    )
+    assert.equal(result.code, 0, result.stderr)
+    const rows = JSON.parse(result.stdout)
+    assert.deepEqual(rows, [
+      {
+        repository: 'owner/demo',
+        namespace: 'example',
+        image: 'app',
+        name: 'example/app',
+        tag: 'latest',
+        digest: 'sha256:' + '1'.repeat(64),
+        reference: 'registry.example.test/example/app:latest',
+        sizeBytes: 10,
+        platforms: ['linux/amd64'],
+      },
+      {
+        repository: 'owner/demo',
+        namespace: 'example',
+        image: 'app',
+        name: 'example/app',
+        tag: 'v1',
+        digest: 'sha256:' + '2'.repeat(64),
+        reference: 'registry.example.test/example/app:v1',
+        sizeBytes: 20,
+        platforms: [],
+      },
+      {
+        repository: 'owner/demo',
+        namespace: 'example',
+        image: 'api',
+        name: 'example/api',
+        tag: null,
+        digest: null,
+        reference: 'registry.example.test/example/api',
+        sizeBytes: null,
+        platforms: [],
+      },
+    ])
+    assert.ok(seen.includes('/api/repositories/9/registry/namespaces/21/images?page=2'))
+    assert.ok(!seen.some((value) => value.includes('/namespaces/22/')))
+  } finally {
+    await app.close()
+  }
+})
+
+test('registry delete requires confirmation, resolves a tag and deletes its digest', async () => {
+  const calls = []
+  const app = await server(async (req, res) => {
+    assert.equal(req.headers.authorization, 'Bearer synthetic')
+    const url = new URL(req.url, 'http://localhost')
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    calls.push({
+      method: req.method,
+      path: url.pathname,
+      search: url.search,
+      body: raw ? JSON.parse(raw) : null,
+    })
+    if (req.method === 'GET' && url.pathname === '/api/repositories') {
+      return json(res, { items: [repository], total: 1, page: 1, page_size: 20 })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/repositories/9/registry') {
+      return json(res, {
+        enabled: true,
+        host: 'registry.example.test',
+        username: 'owner',
+        items: [
+          {
+            id: 21,
+            name: 'example',
+            repository_id: 9,
+            enabled: true,
+            version: 1,
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ],
+      })
+    }
+    if (req.method === 'GET' && url.pathname.endsWith('/tags')) {
+      return json(res, {
+        items: [{ tag: 'v1', digest: 'sha256:' + 'a'.repeat(64) }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      })
+    }
+    if (req.method === 'DELETE') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+    json(res, { detail: 'not found' }, 404)
+  })
+  const env = { DEVOPS_HOST: app.origin, DEVOPS_TOKEN: 'synthetic' }
+  try {
+    const missing = await cli(['registry', 'delete', 'example/app:v1'], env)
+    assert.equal(missing.code, 1)
+    assert.match(missing.stderr, /--yes/)
+    assert.equal(calls.length, 0)
+    const done = await cli(
+      ['registry', 'delete', 'registry.example.test/example/app:v1', '--yes'],
+      env,
+    )
+    assert.equal(done.code, 0, done.stderr)
+    const removed = calls.find((call) => call.method === 'DELETE')
+    assert.deepEqual(removed, {
+      method: 'DELETE',
+      path: '/api/repositories/9/registry/namespaces/21/manifest',
+      search: '?image=app',
+      body: { digest: 'sha256:' + 'a'.repeat(64) },
+    })
+    assert.match(done.stderr, /Deleted example\/app@sha256:/)
+  } finally {
+    await app.close()
+  }
+})

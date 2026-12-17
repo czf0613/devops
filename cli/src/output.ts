@@ -43,6 +43,20 @@ export const pullFields = [
   'reviewRequests',
   'statusCheckRollup',
 ]
+export const registryFields = [
+  'repository',
+  'repositoryId',
+  'namespace',
+  'namespaceId',
+  'image',
+  'name',
+  'tag',
+  'digest',
+  'reference',
+  'sizeBytes',
+  'mediaType',
+  'platforms',
+]
 export function jsonOptions(command: Command, fields: string[]) {
   command
     .option('--json [fields]', 'Output JSON with the selected comma-separated fields')

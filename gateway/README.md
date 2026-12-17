@@ -4,7 +4,7 @@
 
 `/res/devops-cli/<version>.tgz` 和 `.tgz.sha256` 是公开静态文件，映射已有只读网站父目录下的 `res/devops-cli/`，不依赖 `current` 软链接。该目录禁止列表、写入和软链接，缺失文件返回 404，不回退 SPA。发布器保留历史版本并拒绝同版本替换，见 [脚本说明](../scripts/README.md)。
 
-CLI 使用独立 public client `devops-cli`，权限为 `api:read api:write`，支持原有 loopback PKCE 和新设备授权。Nginx 精确代理 `/oauth/device/code`；`/oauth/device` 仍返回 SPA。Bearer 仅访问仓库 / 协作及 `/api/cli/me`，不能访问全局用户管理；每次执行仓库 ACL。Git / LFS 仍使用 `devops-gcm` 的 git:read/write，不混用令牌。侧栏 `/guide` 提供 GitHub Desktop 设置示意图和安装步骤。
+CLI 使用独立 public client `devops-cli`，权限为 `api:read api:write`，支持原有 loopback PKCE 和新设备授权。Nginx 精确代理 `/oauth/device/code`；`/oauth/device` 仍返回 SPA。Bearer 仅访问仓库 / 协作（含 CLI 的 Registry 列表与 manifest 删除）及 `/api/cli/me`，不能访问全局用户管理、Docker 令牌管理、namespace 写操作或系统 GC；每次执行仓库 ACL。Git / LFS 仍使用 `devops-gcm` 的 git:read/write，不混用令牌。侧栏 `/guide` 提供 GitHub Desktop 设置示意图和安装步骤。
 
 所有有效 DevOps 用户都可以创建私有仓库，在「工程仓库」添加已有同事、分配读写权限和岗位角色。GCM 通过 DevOps 邮箱登录获得授权，每次 Git 操作都按当前仓库成员权限判断。系统管理员没有私有仓库的隐式访问权。
 
