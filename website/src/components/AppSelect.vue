@@ -39,17 +39,27 @@ const available = computed(() =>
 let search = '',
   lastTyped = 0
 
-function position() {
+function position(measured = false) {
   if (!open.value || !trigger.value) return
   const rect = trigger.value.getBoundingClientRect()
   const below = window.innerHeight - rect.bottom - 16,
     above = rect.top - 16
   const up = below < 160 && above > below
   const height = Math.min(280, Math.max(64, up ? above : below))
-  const width = Math.min(Math.max(rect.width, props.searchable ? 280 : 160), window.innerWidth - 24)
-  const actualHeight = Math.min(height, Math.max(1, visibleOptions.value.length) * 42 + (props.searchable ? 106 : 12))
+  // 常规 Select 面板是触发器的垂直延伸：宽度与锚定边都和触发器一致。
+  // 可搜索筛选器是带搜索框的对话框语义浮层，允许更宽；这一点登记在组件清单中。
+  const requestedWidth = props.searchable ? Math.max(rect.width, 280) : rect.width
+  const width = Math.min(requestedWidth, window.innerWidth - 24)
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))
+  const estimatedHeight =
+    Math.max(1, visibleOptions.value.length) * 42 + (props.searchable ? 112 : 16)
+  const measuredHeight = popup.value?.offsetHeight || 0
+  const actualHeight = Math.min(
+    height,
+    measured && measuredHeight > 0 ? measuredHeight : estimatedHeight,
+  )
   placement.value = {
-    left: `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`,
+    left: `${left}px`,
     top: `${up ? rect.top - actualHeight - 6 : rect.bottom + 6}px`,
     width: `${width}px`,
     maxHeight: `${height}px`,
@@ -66,8 +76,14 @@ function show() {
   open.value = true
   trigger.value?.focus()
   position()
-  void reveal()
+  void nextTick(() => {
+    position(true)
+    void reveal()
+  })
   if (props.searchable) void nextTick(() => searchInput.value?.focus())
+}
+function reposition() {
+  position()
 }
 async function reveal() {
   await nextTick()
@@ -93,7 +109,7 @@ function choose(index: number) {
 }
 function close() { open.value = false; trigger.value?.focus() }
 function searchKeydown(event: KeyboardEvent) {
-  if (event.isComposing) return
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -115,6 +131,7 @@ function focusout(event: FocusEvent) {
 }
 function keydown(event: KeyboardEvent) {
   if (props.disabled) return
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'Escape') {
     if (open.value) {
       open.value = false
@@ -186,29 +203,34 @@ watch(
         option => option.value === value.value && !option.disabled,
       )
       if (highlighted.value < 0) highlighted.value = available.value[0] ?? -1
-      position()
-      void reveal()
+      void nextTick(() => {
+        position(true)
+        void reveal()
+      })
     }
   },
 )
 watch(query, () => {
   highlighted.value = available.value[0] ?? -1
   position()
-  void reveal()
+  void nextTick(() => {
+    position(true)
+    void reveal()
+  })
 }, { flush: 'sync' })
 onMounted(() => {
   document.addEventListener('pointerdown', outside)
-  window.addEventListener('resize', position)
-  window.addEventListener('scroll', position, true)
+  window.addEventListener('resize', reposition)
+  window.addEventListener('scroll', reposition, true)
 })
 onUnmounted(() => {
   document.removeEventListener('pointerdown', outside)
-  window.removeEventListener('resize', position)
-  window.removeEventListener('scroll', position, true)
+  window.removeEventListener('resize', reposition)
+  window.removeEventListener('scroll', reposition, true)
 })
 </script>
 <template>
-  <div class="form-field app-select" :class="{ 'field-unlabelled': hideLabel || compact, 'app-select-compact': compact }">
+  <div class="form-field app-select" :class="{ 'field-unlabelled': hideLabel || compact, 'app-select-compact': compact, 'app-select-searchable': searchable }">
     <label :id="`${id}-label`" :for="id" :class="{ 'sr-only': hideLabel || compact }">{{ label }}</label>
     <div class="field-controls">
     <button

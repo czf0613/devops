@@ -9,6 +9,7 @@ import AppButton from '../components/AppButton.vue'
 import AppInput from '../components/AppInput.vue'
 import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppSelect from '../components/AppSelect.vue'
 
 const rows = ref<User[]>([]),
@@ -62,10 +63,9 @@ onMounted(() => load())
     <div>
       <p class="eyebrow">PEOPLE</p>
       <h1>人员管理</h1>
-      <p>管理团队成员的账号、联系信息与登录状态。</p>
     </div>
     <AppButton @click="creating = !creating">
-      {{ creating ? '收起表单' : '＋ 添加成员' }}
+      <AppIcon v-if="!creating" name="plus" :size="14" />{{ creating ? '收起表单' : '添加成员' }}
     </AppButton>
   </div>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>

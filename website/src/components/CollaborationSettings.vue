@@ -177,7 +177,7 @@ async function remove(entry: Catalog) {
 .catalog-entry:last-child { border-bottom: 0; }
 .catalog-entry-content { min-width: 0; overflow-wrap: anywhere; }
 .catalog-entry-name { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.catalog-color-dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; border: 1px solid #ffffff40; }
+.catalog-color-dot { width: 12px; height: 12px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--white-line); }
 .catalog-entry-content p { margin: 5px 0 0; color: var(--muted); white-space: pre-wrap; }
 .catalog-entry-content small { display: block; margin-top: 5px; }
 .catalog-entry .actions { flex-shrink: 0; gap: 4px; }

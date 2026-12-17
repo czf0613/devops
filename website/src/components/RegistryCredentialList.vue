@@ -9,6 +9,7 @@ import AppInput from './AppInput.vue'
 import AppNotice from './AppNotice.vue'
 import AppPanel from './AppPanel.vue'
 import AppSelect from './AppSelect.vue'
+import AppCheckbox from './AppCheckbox.vue'
 
 const credentials = ref<RegistryCredential[]>([]), enabled = ref(false), host = ref(''), username = ref('')
 const name = ref(''), access = ref('read'), days = ref('90'), token = ref('')
@@ -86,7 +87,7 @@ async function revoke(item: RegistryCredential) {
         <AppButton type="submit" :busy="busy" :disabled="!name.trim() || (days === 'permanent' && !acknowledgePermanent)">创建令牌</AppButton>
         <div v-if="days === 'permanent'" class="permanent-warning">
           <p role="alert"><strong>永久令牌不会自动过期。</strong>如果泄露，他人可持续使用你的当前镜像权限，直到你主动撤销令牌。建议优先选择有期限的令牌，并将令牌保存在凭据管理器或 CI 密钥中。</p>
-          <label class="checkbox-label"><input v-model="acknowledgePermanent" type="checkbox" :disabled="busy"><span>我已了解风险，仍要创建永久令牌</span></label>
+          <AppCheckbox v-model="acknowledgePermanent" :disabled="busy" class="checkbox-label">我已了解风险，仍要创建永久令牌</AppCheckbox>
           <p class="muted">永久有效仅表示没有到期时间；撤销令牌、停用账号或收回仓库权限仍会立即限制后续请求。</p>
         </div>
       </form>
@@ -107,11 +108,11 @@ async function revoke(item: RegistryCredential) {
 .credential-form { display: grid; grid-template-columns: minmax(160px, 2fr) 1fr 1fr auto; align-items: end; gap: 16px; margin: 24px 0; }
 .credential-form :deep(.form-field) { margin: 0; }
 .credential-form > .button { min-height: 44px; }
-.permanent-warning { grid-column: 1 / -1; padding: 16px 20px; border: 1px solid var(--red); border-radius: 10px; background: #ff969f0a; }
+.permanent-warning { grid-column: 1 / -1; padding: 16px 20px; border: 1px solid var(--red); border-radius: 10px; background: var(--danger-wash); }
 .permanent-warning p { margin: 0 0 12px; }
 .permanent-warning p:last-child { margin: 12px 0 0; }
 .permanent-warning strong { color: var(--red); }
-.permanent-warning .checkbox-label { align-items: center; margin: 0; }
+.permanent-warning .checkbox-label { margin: 0; }
 .login-command { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .login-command code, .secret-token { overflow-wrap: anywhere; }
 .token-result { padding: 20px; background: var(--surface-hover); border: 1px solid var(--line); border-radius: 10px; margin: 20px 0; }

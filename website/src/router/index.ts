@@ -61,7 +61,7 @@ const router = createRouter({
           path: 'issue/:number(\\d+)',
           alias: 'issues/:number(\\d+)',
           component: () => import('../views/ItemDetailView.vue'),
-          meta: { title: 'Issue', repositoryTab: 'issue' },
+          meta: { title: 'Issue', repositoryTab: 'issue', workbench: true },
         },
         {
           path: 'pr',
@@ -79,13 +79,13 @@ const router = createRouter({
           path: 'pr/:number(\\d+)',
           alias: 'pull/:number(\\d+)',
           component: () => import('../views/ItemDetailView.vue'),
-          meta: { title: 'Pull request', repositoryTab: 'pr' },
+          meta: { title: 'Pull request', repositoryTab: 'pr', workbench: true },
         },
         {
           path: 'pr/:number(\\d+)/:section(commits|changes|checks)',
           alias: 'pull/:number(\\d+)/:section(commits|changes|checks)',
           component: () => import('../views/ItemDetailView.vue'),
-          meta: { title: 'Pull request', repositoryTab: 'pr' },
+          meta: { title: 'Pull request', repositoryTab: 'pr', workbench: true },
         },
         {
           path: 'settings',

@@ -32,7 +32,7 @@ const query = computed(() => props.full && typeof route.query.q === 'string' ? r
 const search = ref(query.value)
 watch(query, value => { search.value = value })
 const pageSize = computed(() => props.full ? 25 : 5)
-const { data, busy, error, load } = useDashboardResource<Page<DashboardItem>>(
+const { data, busy, error, loaded, load } = useDashboardResource<Page<DashboardItem>>(
   () => `/me/dashboard/items?${new URLSearchParams({
     kind: props.kind, scope: scope.value, state: state.value, q: query.value,
     page: String(page.value), page_size: String(pageSize.value),
@@ -56,7 +56,7 @@ const emptyText = computed(() => {
 <template>
   <section class="dashboard-items" :aria-label="title" :aria-busy="busy">
     <header class="items-heading">
-      <h2><AppIcon :name="kind" :size="19" />{{ title }}<span class="item-count">{{ busy ? '…' : error ? '—' : data.total }}</span></h2>
+      <h2><AppIcon :name="kind" :size="19" />{{ title }}<span class="item-count">{{ busy && !loaded ? '…' : error && !loaded ? '—' : data.total }}</span></h2>
       <span class="items-caption">{{ full ? '跨仓库协作' : '开放中' }}</span>
     </header>
     <div class="item-filters" :aria-label="`${title} 筛选`">
@@ -67,8 +67,8 @@ const emptyText = computed(() => {
       <AppSelect :model-value="state" label="状态" hide-label :options="states" :disabled="scope === 'review_requested'" @update:model-value="filter({ state: $event })" />
       <AppButton type="submit" variant="secondary" :busy="busy">搜索</AppButton>
     </form>
-    <div v-if="error" class="section-message error-message" role="alert"><p>{{ error }}</p><AppButton variant="secondary" @click="load">重试</AppButton></div>
-    <div v-else-if="busy" class="section-message" role="status"><span class="loading-dot"></span>正在读取{{ title }}…</div>
+    <div v-if="error" class="section-message error-message" :class="{ 'inline-error': loaded }" role="alert"><p>{{ error }}</p><AppButton variant="secondary" :disabled="busy" @click="load">重试</AppButton></div>
+    <div v-if="!loaded && busy" class="section-message" role="status"><span class="loading-dot"></span>正在读取{{ title }}…</div>
     <ul v-else-if="data.items.length" class="work-list">
       <li v-for="item in data.items" :key="item.id" class="work-row">
         <AppIcon :name="kind" :size="19" class="state-icon" :class="[item.state, { draft: item.draft }]" />
@@ -79,8 +79,8 @@ const emptyText = computed(() => {
         <span class="work-state" :class="item.state">{{ item.draft && item.state === 'open' ? '草稿' : stateLabel(item) }}</span>
       </li>
     </ul>
-    <div v-else class="section-message empty-work"><AppIcon :name="kind" :size="26" /><p>{{ emptyText }}</p><span>参与仓库协作后，相关事项会出现在这里。</span></div>
-    <Pager v-if="full && !error" :page="page" :page-size="pageSize" :total="data.total" :busy="busy" @change="filter({ page: String($event) })" />
+    <div v-else-if="loaded || (!error && !busy)" class="section-message empty-work"><AppIcon :name="kind" :size="26" /><p>{{ emptyText }}</p><span>参与仓库协作后，相关事项会出现在这里。</span></div>
+    <Pager v-if="full && loaded" :page="page" :page-size="pageSize" :total="data.total" :busy="busy" @change="filter({ page: String($event) })" />
     <RouterLink v-if="!full" class="view-all" :to="{ path: kind === 'pull' ? '/work/pulls' : '/work/issues', query: { scope } }">查看全部 {{ title }}<AppIcon name="arrow" :size="14" /></RouterLink>
   </section>
 </template>
@@ -90,33 +90,34 @@ const emptyText = computed(() => {
 .items-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px 22px 15px; }
 .items-heading h2 { display: flex; gap: 9px; align-items: center; margin: 0; font-size: 16px; }
 .items-heading .app-icon { color: var(--muted); }
-.item-count { min-width: 22px; padding: 2px 7px; border-radius: 16px; background: #ffffff0b; color: var(--muted); font-size: 11px; text-align: center; }
-.items-caption { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.item-count { min-width: 22px; padding: 2px 7px; border-radius: 16px; background: var(--hover-weak); color: var(--muted); font-size: 12px; text-align: center; }
+.items-caption { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .item-filters { display: flex; padding: 0 22px; gap: 23px; border-bottom: 1px solid var(--line); }
-.item-filters button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 0 12px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.item-filters button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 0 12px; font-size: var(--font-size-sm); color: var(--muted); white-space: nowrap; }
 .item-filters button.selected { color: var(--text); border-bottom-color: var(--accent); }
 .item-filters button:hover { color: var(--accent); }
 .work-list { list-style: none; padding: 0; margin: 0; }
 .work-row { display: flex; align-items: flex-start; gap: 12px; padding: 17px 22px; border-bottom: 1px solid var(--line); }
 .work-row:last-child { border-bottom: 0; }
-.work-row:hover { background: #ffffff02; }
-.state-icon { margin-top: 3px; flex-shrink: 0; color: #72d9a0; }
+.work-row:hover { background: var(--hover-faint); }
+.state-icon { margin-top: 3px; flex-shrink: 0; color: var(--success); }
 .state-icon.closed { color: var(--red); }
-.state-icon.merged { color: #bba0ff; }
+.state-icon.merged { color: var(--purple); }
 .state-icon.draft { color: var(--muted); }
 .work-description { min-width: 0; flex: 1; }
-.work-title { display: inline-block; font-weight: 550; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.work-title { display: inline-block; font-weight: 550; font-size: var(--font-size-md); line-height: 1.6; overflow-wrap: anywhere; }
 .work-title:hover, .work-meta a:hover { color: var(--accent); }
-.work-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 11px; color: var(--muted); line-height: 1.6; }
+.work-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; font-size: 12px; color: var(--muted); line-height: 1.6; }
 .work-meta a { overflow-wrap: anywhere; }
-.work-state { flex-shrink: 0; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; padding: 2px 7px; font-size: 10px; margin-top: 3px; }
+.work-state { flex-shrink: 0; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; padding: 2px 7px; font-size: 12px; margin-top: 3px; }
 .view-all { display: flex; align-items: center; justify-content: center; gap: 7px; border-top: 1px solid var(--line); padding: 12px; color: var(--blue); font-size: 12px; }
-.view-all:hover { background: #ffffff04; color: var(--accent); }
+.view-all:hover { background: var(--hover-faint); color: var(--accent); }
 .section-message { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 185px; padding: 26px; color: var(--muted); font-size: 13px; text-align: center; }
 .empty-work { flex-direction: column; gap: 8px; }
 .empty-work p { margin: 4px 0 0; color: var(--text); }
 .empty-work > span { font-size: 12px; }
 .error-message { flex-direction: column; color: var(--red); }
+.inline-error { min-height: 0; padding: 14px 22px; border-bottom: 1px solid var(--line); }
 .loading-dot { height: 6px; width: 6px; border-radius: 50%; background: var(--accent); }
 .work-search { display: flex; align-items: center; gap: 10px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
 .work-search > :first-child { flex: 1; }

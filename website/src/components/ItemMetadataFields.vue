@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { Catalog } from '../collaboration'
 import type { RepositoryMember } from '../repositories'
 import AppSelect from './AppSelect.vue'
+import AppCheckbox from './AppCheckbox.vue'
 const props = defineProps<{ catalog: Catalog[]; members: RepositoryMember[]; disabled?: boolean }>()
 const assignees = defineModel<number[]>('assignees', { default: () => [] })
 const selected = defineModel<number[]>('selected', { default: () => [] })
@@ -27,13 +28,13 @@ function choose(kind: 'type' | 'milestone', value: string) {
         负责人 <span class="muted">{{ assignees.length || '未指定' }}</span>
       </summary>
       <div class="check-options">
-        <label v-for="member in members.filter((m) => m.status === 'active')" :key="member.user_id"
-          ><input
-            v-model="assignees"
-            type="checkbox"
-            :value="member.user_id"
-            :disabled="disabled"
-          />{{ member.display_name }} <span class="muted">@{{ member.username }}</span></label
+        <AppCheckbox
+          v-for="member in members.filter((m) => m.status === 'active')"
+          :key="member.user_id"
+          v-model="assignees"
+          :value="member.user_id"
+          :disabled="disabled"
+          >{{ member.display_name }} <span class="muted">@{{ member.username }}</span></AppCheckbox
         >
       </div>
     </details>
@@ -45,11 +46,15 @@ function choose(kind: 'type' | 'milestone', value: string) {
         }}</span>
       </summary>
       <div class="check-options">
-        <label v-for="entry in labels" :key="entry.id"
-          ><input v-model="selected" type="checkbox" :value="entry.id" :disabled="disabled" /><span
-            class="label-dot"
-            :style="{ background: entry.data.color }"
-          />{{ entry.name }}</label
+        <AppCheckbox
+          v-for="entry in labels"
+          :key="entry.id"
+          v-model="selected"
+          :value="entry.id"
+          :disabled="disabled"
+          ><span class="label-dot" :style="{ background: entry.data.color }" />{{
+            entry.name
+          }}</AppCheckbox
         >
         <p v-if="!labels.length" class="muted">可在 Settings 中添加标签。</p>
       </div>

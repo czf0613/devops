@@ -51,7 +51,7 @@ async function logout() {
 
 <template>
   <div v-if="route.meta.public" class="auth-shell"><RouterView :key="route.path" /></div>
-  <div v-else class="workspace" :class="{ 'sidebar-collapsed': sidebarCollapsed }">
+  <div v-else class="workspace" :class="{ 'sidebar-collapsed': sidebarCollapsed, 'workbench-route': Boolean(route.meta.workbench) }">
     <aside id="workspace-sidebar" class="sidebar">
       <RouterLink class="brand" to="/" aria-label="DevOps 工作台" :title="sidebarCollapsed ? 'DevOps 工作台' : undefined"
         ><img
@@ -88,7 +88,7 @@ async function logout() {
           >
         </div>
       </header>
-      <main class="main">
+      <main class="main" :class="{ 'main-workbench': Boolean(route.meta.workbench) }">
         <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
         <AppNotice v-if="auth.error" tone="error">{{ auth.error }} <AppButton variant="secondary" :busy="retrying" @click="retryNavigation">重试</AppButton></AppNotice>
         <RouterView v-if="auth.loaded" :key="route.params.owner && route.params.name ? `${route.params.owner}/${route.params.name}` : route.path" />

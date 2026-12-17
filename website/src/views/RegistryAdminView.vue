@@ -35,7 +35,7 @@ async function load(next = 1) {
     if (current !== reads || life !== lifetime) return
     rows.value = data.items; total.value = data.total; page.value = next; host.value = data.host; enabled.value = data.enabled
     if (next > 1 && !data.items.length && data.total) await load(Math.ceil(data.total / 20))
-  } catch (cause) { if (current === reads && life === lifetime) { error.value = errorText(cause); rows.value = [] } }
+  } catch (cause) { if (current === reads && life === lifetime) error.value = errorText(cause) }
   finally { if (current === reads && life === lifetime) loading.value = false }
 }
 function edit(ns: AdminNamespace) {

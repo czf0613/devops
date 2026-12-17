@@ -1,18 +1,4 @@
 /* Desktop repository collaboration surfaces share the existing DevOps palette. */
-.text-button {
-  border: 0;
-  padding: 4px 2px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 13px;
-}
-.text-button:hover,
-.text-button.active {
-  color: var(--accent);
-}
-.text-button.danger {
-  color: var(--red);
-}
 .issue-search-row {
   display: flex;
   align-items: center;
@@ -36,15 +22,15 @@
 .issue-more-filters > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
 .issue-more-filters > summary::-webkit-details-marker { display: none; }
 .issue-filter-extras {
-  position: absolute; right: 0; top: calc(100% + 8px); z-index: 20;
-  width: 330px; padding: 16px; border: 1px solid #385a73; border-radius: 9px;
-  background: var(--surface-raised); box-shadow: 0 14px 44px #0008;
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: var(--z-popover);
+  width: 330px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 9px;
+  background: var(--surface-raised); box-shadow: 0 14px 44px var(--overlay-popover);
   max-height: min(70vh, 540px); overflow-y: auto; font-size: 13px;
 }
 .issue-filter-extras .heading-row .text-button { display: inline-flex; }
 .issue-filter-extras .form-field { margin: 14px 0 0; }
 .active-issue-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }
-.issue-filter-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 4px 8px; border: 1px solid #385166; border-radius: 6px; background: #17333d; color: #b6e7e3; font-size: 12px; }
+.issue-filter-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--chip-line); border-radius: 6px; background: var(--chip-bg); color: var(--chip-text); font-size: 12px; }
 .issue-filter-chip span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .issue-filter-chip .app-icon { flex-shrink: 0; }
 .issue-filter-chip:hover { border-color: var(--accent); }
@@ -99,7 +85,7 @@
   border-bottom: 1px solid var(--line);
 }
 .issue-list-row:hover {
-  background: #1c2c4133;
+  background: var(--hover-row);
 }
 .issue-list-main {
   flex: 1;
@@ -125,7 +111,7 @@
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 0 9px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 22px;
   white-space: nowrap;
 }
@@ -137,18 +123,15 @@
   margin-right: 5px;
 }
 .item-state-dot {
-  font-size: 20px;
-  line-height: 1.2;
+  margin-top: 2px;
   flex: 0 0 20px;
-}
-.item-state-dot.open {
-  color: #61dca4;
-}
-.item-state-dot.closed {
   color: var(--muted);
 }
+.item-state-dot.open {
+  color: var(--success-strong);
+}
 .item-state-dot.merged {
-  color: #c6a1ff;
+  color: var(--purple);
 }
 .collaboration-empty {
   text-align: center;
@@ -171,7 +154,6 @@
 .bulk-actions .item-metadata-fields {
   flex: 1 0 100%;
 }
-.item-layout,
 .new-item-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 270px;
@@ -179,20 +161,58 @@
   align-items: start;
   margin-top: 24px;
 }
-.item-main,
-.item-sidebar {
+.item-workbench {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 0;
+}
+.item-workbench-notices:empty {
+  display: none;
+}
+.item-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 28px;
+  align-items: stretch;
+  margin-top: 0;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.item-main,
+.item-sidebar,
+.item-main-scroll {
+  min-width: 0;
+}
+.item-main-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout paint;
+  padding: 20px 8px 32px 0;
 }
 .item-heading h1 {
   overflow-wrap: anywhere;
   font-size: 28px;
 }
 .item-heading {
-  padding-bottom: 20px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
 }
-.item-sidebar {
+.item-layout > .item-sidebar {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  contain: layout paint;
+  padding: 20px 4px 24px 0;
   font-size: 13px;
+}
+.item-main-scroll .pull-discussions,
+.item-main-scroll .merge-panel {
+  max-width: none;
 }
 .sidebar-block {
   padding: 0 0 22px;
@@ -233,15 +253,9 @@
 }
 .check-options label,
 .check-label {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  font-size: 13px;
   margin: 10px 0;
+  font-size: 13px;
 }
-.issue-list input[type='checkbox'],
-.check-label input,
-.check-options input,
 .discussion-markdown input[type='checkbox'] {
   width: 16px;
   height: 16px;
@@ -293,10 +307,10 @@
   align-items: center;
   gap: 16px;
   padding: 10px 16px 14px;
-  font-size: 11px;
+  font-size: 12px;
 }
 .editor-footer .button {
-  font-size: 11px;
+  font-size: 12px;
   padding: 7px 10px;
 }
 .editor-preview {
@@ -362,7 +376,7 @@
   font-size: 0.9em;
   padding: 2px 5px;
   border-radius: 4px;
-  background: #8395b21a;
+  background: var(--inline-code-bg);
 }
 .discussion-markdown pre {
   padding: 16px;
@@ -421,7 +435,7 @@
 }
 .comment-card:target {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px #56ddd620;
+  box-shadow: 0 0 0 2px var(--accent-wash-strong);
 }
 .comment-card > header {
   display: flex;
@@ -430,7 +444,7 @@
   align-items: center;
   padding: 12px 18px;
   border-bottom: 1px solid var(--line);
-  background: #16223599;
+  background: var(--surface-glass);
   border-radius: 10px 10px 0 0;
   font-size: 12px;
 }
@@ -445,21 +459,29 @@
   position: relative;
 }
 .comment-menu > summary {
+  display: inline-grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
   cursor: pointer;
-  padding: 2px 8px;
   list-style: none;
+  border-radius: var(--radius-sm);
+}
+.comment-menu > summary:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 .comment-menu > div {
   position: absolute;
   right: 0;
-  top: 28px;
+  top: 34px;
   min-width: 160px;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface-raised);
-  z-index: 5;
-  box-shadow: 0 8px 25px #0005;
+  z-index: var(--z-menu);
+  box-shadow: 0 8px 25px var(--overlay-soft);
 }
 .comment-menu button,
 .comment-menu a {
@@ -493,9 +515,18 @@
   list-style: none;
   cursor: pointer;
 }
+.reactions summary {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--control-h-sm);
+  min-height: 28px;
+}
+.reactions summary::-webkit-details-marker {
+  display: none;
+}
 .reactions button.mine {
   border-color: var(--blue);
-  background: #89adff18;
+  background: var(--blue-wash);
 }
 .reactions details {
   position: relative;
@@ -510,7 +541,7 @@
   border: 1px solid var(--line);
   background: var(--surface-raised);
   border-radius: 8px;
-  z-index: 5;
+  z-index: var(--z-menu);
 }
 .reaction-picker button {
   border: 0;
@@ -617,8 +648,11 @@
   color: var(--accent);
 }
 .timeline-symbol {
-  color: #4b5d75;
-  font-size: 9px;
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--line-strong);
 }
 .pinned-comments {
   padding: 18px;
@@ -655,8 +689,9 @@
 .pull-tabs {
   display: flex;
   gap: 8px;
-  margin: 18px 0 26px;
+  margin: 12px 0 0;
   border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
 }
 .pull-tabs a {
   padding: 10px 20px;
@@ -743,7 +778,7 @@
   overflow-wrap: anywhere;
 }
 .diff-file-heading .button {
-  font-size: 11px;
+  font-size: 12px;
   padding: 6px 10px;
   white-space: nowrap;
 }
@@ -753,6 +788,7 @@
 }
 .diff-scroll {
   overflow-x: auto;
+  padding-bottom: 8px;
 }
 .diff-table {
   border-collapse: collapse;
@@ -773,7 +809,7 @@
   text-align: right;
   color: var(--muted);
   user-select: none;
-  border-right: 1px solid #25354a80;
+  border-right: 1px solid var(--line-faint);
 }
 .diff-line button {
   display: block;
@@ -786,7 +822,7 @@
 }
 .diff-line button:hover,
 .diff-line:target {
-  background: #89adff33;
+  background: var(--blue-wash-strong);
   color: var(--blue);
 }
 .diff-code pre {
@@ -805,13 +841,13 @@
   width: 20px;
 }
 .diff-table .add {
-  background: #163c2b99;
+  background: var(--diff-add-bg);
 }
 .diff-table .delete {
-  background: #49263199;
+  background: var(--diff-del-bg);
 }
 .diff-table .hunk {
-  background: #21354a99;
+  background: var(--diff-hunk-bg);
   color: var(--blue);
 }
 .diff-table .meta {
@@ -935,7 +971,7 @@
   font-size: 14px;
 }
 .merge-status.clean {
-  color: #61dca4;
+  color: var(--success-strong);
 }
 .merge-status.conflict,
 .merge-status.error {
@@ -983,11 +1019,11 @@
 }
 
 .diff-additions {
-  color: #58c590;
+  color: var(--success-strong);
   font-size: 13px;
 }
 .diff-deletions {
-  color: #e3899a;
+  color: var(--danger);
   font-size: 13px;
 }
 

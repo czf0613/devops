@@ -43,7 +43,6 @@ async function load() {
   const ticket = ++generation
   busy.value = true
   error.value = ''
-  content.value = undefined
   try {
     if (!branches.value.items.length) { content.value = { type: 'empty', path: '', ref: selectedRef.value }; return }
     const params = new URLSearchParams({ ref: selectedRef.value, path: filePath.value, page: String(Math.max(1, Number(route.query.page) || 1)) })
@@ -83,12 +82,12 @@ onBeforeUnmount(() => { generation++ })
   </div>
   <AppNotice v-if="branches.truncated">分支选择器最多显示 1,000 个分支，其他分支可使用 Git 客户端访问。</AppNotice>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
-  <p v-if="busy" class="muted" role="status">正在读取代码…</p>
+  <p v-if="busy && !content" class="muted" role="status">正在读取代码…</p>
   <AppPanel v-else-if="content?.type === 'empty'" title="仓库还是空的" description="克隆到本地，添加文件并推送首个提交后，即可在这里浏览代码。">
     <pre class="quick-start"><code>git clone {{ cloneUrl }}</code></pre>
     <p v-if="repository.protect_main" class="muted">main 已开启分支保护。首次推送到 main 前，拥有者需要先在 Settings 中关闭分支保护。</p>
   </AppPanel>
-  <section v-else-if="content" class="code-browser" aria-label="仓库代码">
+  <section v-else-if="content" class="code-browser" aria-label="仓库代码" :aria-busy="busy">
     <header class="code-heading"><nav aria-label="文件路径">
       <RouterLink :to="location()">{{ repository.name }}</RouterLink>
       <template v-for="crumb in breadcrumbs" :key="crumb.path"><span>/</span><RouterLink :to="location(crumb.path)">{{ crumb.name }}</RouterLink></template>
@@ -122,14 +121,14 @@ onBeforeUnmount(() => { generation++ })
 .branch-picker { display: flex; align-items: center; gap: 10px; min-width: 160px; max-width: 360px; }
 .branch-picker :deep(.form-field) { margin: 0; min-width: 0; flex: 1; }
 .code-toolbar-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; }
-.code-browser { min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0d1725; }
-.code-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); background: #142131; font-size: 13px; }
+.code-browser { min-width: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--surface-sunken); }
+.code-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); background: var(--surface-raised); font-size: 13px; }
 .code-heading nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
 .code-heading a { overflow-wrap: anywhere; color: var(--accent); }
 .file-row { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .file-row:last-child { border-bottom: 0; }
-.file-row:hover { background: #ffffff04; }
-.file-row .app-icon { color: #7da6c9; flex-shrink: 0; }
+.file-row:hover { background: var(--hover-faint); }
+.file-row .app-icon { color: var(--repo-icon); flex-shrink: 0; }
 .file-name { min-width: 0; overflow-wrap: anywhere; }
 .file-name:hover { color: var(--accent); }
 .file-size { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 12px; }
@@ -137,7 +136,7 @@ onBeforeUnmount(() => { generation++ })
 .source-code { margin: 0; padding: 22px; overflow: auto; max-width: none; border: 0; border-radius: 0; max-height: 70vh; font-size: 13px; line-height: 1.8; tab-size: 4; white-space: pre; }
 .blob-message { padding: 22px; color: var(--muted); font-size: 14px; }
 .quick-start { max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-.readme-panel { margin-top: 20px; border: 1px solid var(--line); border-radius: 10px; background: #0d1725; overflow: hidden; }
+.readme-panel { margin-top: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-sunken); overflow: hidden; }
 .readme-heading { display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
 .readme-heading .app-icon { color: var(--muted); }
 .readme-heading a:hover { color: var(--accent); }

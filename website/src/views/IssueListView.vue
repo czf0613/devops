@@ -13,7 +13,11 @@ import AppIcon from '../components/AppIcon.vue'
 import AppConfirm from '../components/AppConfirm.vue'
 import Pager from '../components/Pager.vue'
 import ItemMetadataFields from '../components/ItemMetadataFields.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
+import AppDatePicker from '../components/AppDatePicker.vue'
+import ItemStateIcon from '../components/ItemStateIcon.vue'
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const route = useRoute(),
   router = useRouter()
 const isPull = computed(() => route.meta.repositoryTab === 'pr')
@@ -71,11 +75,24 @@ function closeMore(restoreFocus = false) {
   if (moreFilters.value) moreFilters.value.open = false
   if (restoreFocus) moreFilters.value?.querySelector('summary')?.focus()
 }
+function isFilterPopup(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest('.date-popup, .select-popup'))
+}
 function dismissMore(event: Event) {
+  if (isFilterPopup(event.target)) return
   if (!moreFilters.value?.contains(event.target as Node)) closeMore()
+}
+function moreFocusout(event: FocusEvent) {
+  const target = event.relatedTarget as Node | null
+  if (!target) return
+  if (moreFilters.value?.contains(target) || isFilterPopup(target)) return
+  closeMore()
 }
 function applySaved(query: Record<string, string>) { closeMore(true); void router.push({ query }) }
 function clearFilters() { void router.push({ query: { state: route.query.state } }) }
+function toggleAll(checked: boolean | string | number | (string | number)[]) {
+  selected.value = checked === true ? page.value.items.map((item) => item.number) : []
+}
 let sequence = 0
 async function load() {
   const current = ++sequence
@@ -169,18 +186,18 @@ onMounted(async () => {
       <AppInput v-model="search" aria-label="搜索标题或正文" placeholder="搜索标题或正文…" maxlength="256" />
       <AppButton type="submit" variant="secondary" :busy="busy" aria-label="搜索"><AppIcon name="search" :size="17" /></AppButton>
     </form>
-    <details ref="moreFilters" class="issue-more-filters" @keydown.esc.stop.prevent="closeMore(true)" @focusout="($event.relatedTarget && !moreFilters?.contains($event.relatedTarget as Node)) && closeMore()">
+    <details ref="moreFilters" class="issue-more-filters" @keydown.esc.stop.prevent="closeMore(true)" @focusout="moreFocusout">
       <summary class="text-button">更多筛选<AppIcon name="chevron" :size="14" /></summary>
       <div class="issue-filter-extras">
         <div class="heading-row"><strong>更多筛选</strong><button type="button" class="text-button" aria-label="关闭更多筛选" @click="closeMore(true)"><AppIcon name="close" :size="14" /></button></div>
-        <AppInput :model-value="String(route.query.updated_after || '').slice(0, 10)" type="date" label="更新于此日期之后" @update:model-value="filter('updated_after', $event ? `${$event}T00:00:00Z` : '')" />
+        <AppDatePicker :model-value="String(route.query.updated_after || '').slice(0, 10)" label="更新于此日期之后" @update:model-value="filter('updated_after', $event ? `${$event}T00:00:00Z` : '')" />
         <button v-if="route.query.updated_after" type="button" class="text-button" @click="filter('updated_after', '')">不限更新日期</button>
         <div class="saved-filters">
           <h3>保存的筛选</h3>
           <p v-if="!filters.length" class="muted">暂无保存的筛选</p>
           <div v-for="entry in filters" :key="entry.id" class="saved-filter-row">
             <button type="button" class="text-button" @click="applySaved(entry.query)">{{ entry.name }}</button>
-            <button type="button" class="text-button" :aria-label="`删除筛选 ${entry.name}`" @click="removeFilter(entry.id)">×</button>
+            <button type="button" class="text-button" :aria-label="`删除筛选 ${entry.name}`" @click="removeFilter(entry.id)"><AppIcon name="close" :size="14" /></button>
           </div>
           <form class="actions" @submit.prevent="saveFilter">
             <AppInput v-model="savedName" aria-label="筛选名称" placeholder="为当前筛选命名" required maxlength="80" />
@@ -205,27 +222,25 @@ onMounted(async () => {
   <section class="issue-list" :aria-busy="busy">
     <div class="issue-list-heading">
       <div class="issue-state-filters">
-        <input
+        <AppCheckbox
           v-if="canManage"
-          type="checkbox"
+          :model-value="page.items.length > 0 && selected.length === page.items.length"
+          :indeterminate="selected.length > 0 && selected.length < page.items.length"
           aria-label="选择本页所有记录"
-          :checked="page.items.length > 0 && selected.length === page.items.length"
-          @change="
-            selected =
-              selected.length === page.items.length ? [] : page.items.map((item) => item.number)
-          "
+          :disabled="!page.items.length"
+          @update:model-value="toggleAll"
         /><button
           class="text-button"
           :class="{ active: !route.query.state || route.query.state === 'open' }"
           @click="filter('state', 'open')"
         >
-          ◉ {{ page.counts.open || 0 }} 开放</button
+          <AppIcon name="circle-dot" :size="15" />{{ page.counts.open || 0 }} 开放</button
         ><button
           class="text-button"
           :class="{ active: route.query.state === 'closed' }"
           @click="filter('state', 'closed')"
         >
-          ✓ {{ (page.counts.closed || 0) + (page.counts.merged || 0) }} 已关闭
+          <AppIcon name="check-circle" :size="15" />{{ (page.counts.closed || 0) + (page.counts.merged || 0) }} 已关闭
         </button>
       </div>
       <div class="issue-filter-menus" aria-label="列表筛选">
@@ -257,15 +272,12 @@ onMounted(async () => {
       >
     </div>
     <div v-for="item in page.items" :key="item.id" class="issue-list-row">
-      <input
+      <AppCheckbox
         v-if="canManage"
         v-model="selected"
-        type="checkbox"
         :value="item.number"
         :aria-label="`选择 #${item.number}`"
-      /><span class="item-state-dot" :class="item.state">{{
-        item.state === 'open' ? '◉' : item.state === 'merged' ? '⑂' : '✓'
-      }}</span>
+      /><ItemStateIcon class="item-state-dot" :state="item.state" :kind="item.kind" />
       <div class="issue-list-main">
         <div class="actions">
           <RouterLink class="issue-title-link" :to="item.url">{{ item.title }}</RouterLink
@@ -283,11 +295,11 @@ onMounted(async () => {
           {{ dateText(item.updated_at) }} 更新</small
         >
       </div>
-      <span class="muted" :title="item.assignees.map((p) => p.display_name).join('、')">{{
-        item.assignees.map((p) => p.username).join('、')
+      <span class="muted issue-assignees">{{
+        item.assignees.map((p) => p.display_name).join('、')
       }}</span
       ><RouterLink :to="item.url" class="muted" :aria-label="`${item.comment_count} 条评论`"
-        >☏ {{ item.comment_count }}</RouterLink
+        ><AppIcon name="comment" :size="14" />{{ item.comment_count }}</RouterLink
       >
     </div>
     <div v-if="!page.items.length" class="collaboration-empty">

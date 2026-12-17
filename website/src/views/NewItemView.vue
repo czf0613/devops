@@ -10,6 +10,8 @@ import AppTextarea from '../components/AppTextarea.vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
+import AppIcon from '../components/AppIcon.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
 import DiscussionEditor from '../components/DiscussionEditor.vue'
 import ItemMetadataFields from '../components/ItemMetadataFields.vue'
 import DiffViewer from '../components/DiffViewer.vue'
@@ -17,6 +19,7 @@ import DraftStatus from '../components/DraftStatus.vue'
 import AppConfirm from '../components/AppConfirm.vue'
 import { useDraft } from '../drafts'
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const route = useRoute(),
   router = useRouter()
 const isPull = computed(() => route.meta.repositoryTab === 'pr'),
@@ -167,8 +170,7 @@ onMounted(async () => {
         v-model="base"
         label="目标分支" :disabled="busy || !loaded"
         :options="branches.map((b) => ({ value: b.name, label: b.name }))"
-      /><span>←</span
-      ><AppSelect
+      /><AppIcon name="left" :size="16" class="branch-arrow" /><AppSelect
         v-model="head"
         label="源分支" :disabled="busy || !loaded"
         :options="branches.map((b) => ({ value: b.name, label: b.name }))"
@@ -209,18 +211,20 @@ onMounted(async () => {
       <DiscussionEditor v-model="body" :repository-id="repository.id" :disabled="busy || !loaded" />
       <DraftStatus :message="savedDraft.message.value" />
       <div v-for="field in template?.data.fields || []" :key="field.id" class="template-field">
-        <label v-if="field.type === 'checkbox'" class="check-label"
-          ><input
-            v-model="fields[field.id]"
-            type="checkbox"
-            :required="field.required"
-            :disabled="busy || !loaded"
-          />{{ field.label }}</label
+        <AppCheckbox
+          v-if="field.type === 'checkbox'"
+          class="check-label"
+          :model-value="Boolean(fields[field.id])"
+          :required="field.required"
+          :disabled="busy || !loaded"
+          @update:model-value="fields[field.id] = Boolean($event)"
+          >{{ field.label }}</AppCheckbox
         >
         <AppSelect
           v-else-if="field.type === 'select'"
           :model-value="String(fields[field.id] || '')"
           :label="field.label + (field.required ? ' *' : '')"
+          :disabled="busy || !loaded"
           :options="[
             { value: '', label: '请选择' },
             ...field.options.map((value) => ({ value, label: value })),
@@ -244,8 +248,8 @@ onMounted(async () => {
           @update:model-value="fields[field.id] = $event"
         /><small>{{ field.description }}</small>
       </div>
-      <label v-if="isPull" class="check-label"
-        ><input v-model="draft" type="checkbox" :disabled="busy || !loaded" />先创建为草稿</label
+      <AppCheckbox v-if="isPull" v-model="draft" class="check-label" :disabled="busy || !loaded"
+        >先创建为草稿</AppCheckbox
       >
       <div class="actions">
         <AppButton
@@ -272,10 +276,14 @@ onMounted(async () => {
       />
       <fieldset v-if="isPull">
         <legend>审阅者</legend>
-        <label v-for="member in members" :key="member.user_id" class="check-label"
-          ><input v-model="reviewers" type="checkbox" :value="member.user_id" :disabled="busy || !loaded" />{{
-            member.display_name
-          }}</label
+        <AppCheckbox
+          v-for="member in members"
+          :key="member.user_id"
+          v-model="reviewers"
+          :value="member.user_id"
+          class="check-label"
+          :disabled="busy || !loaded"
+          >{{ member.display_name }}</AppCheckbox
         >
       </fieldset>
     </aside>

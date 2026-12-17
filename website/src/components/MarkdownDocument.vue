@@ -30,7 +30,7 @@ function navigate(event: MouseEvent) {
 .markdown-document :deep(a) { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .markdown-document :deep(ul), .markdown-document :deep(ol) { padding-left: 26px; margin: 0 0 16px; }
 .markdown-document :deep(li) { margin: 4px 0; }
-.markdown-document :deep(code) { font-size: .92em; background: #8498b51a; padding: 2px 5px; border-radius: 4px; }
+.markdown-document :deep(code) { font-size: .92em; background: var(--inline-code-bg); padding: 2px 5px; border-radius: 4px; }
 .markdown-document :deep(pre) { max-width: 100%; padding: 18px; margin: 16px 0; background: var(--input); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; white-space: pre; }
 .markdown-document :deep(pre code) { padding: 0; background: transparent; border: 0; }
 .markdown-document :deep(blockquote) { margin: 16px 0; padding: 0 18px; border-left: 4px solid var(--line); color: var(--muted); }

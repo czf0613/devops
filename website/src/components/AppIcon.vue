@@ -1,5 +1,5 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
+withDefaults(defineProps<{ name: string; size?: number; label?: string }>(), { size: 18 })
 const paths: Record<string, string> = {
   pull: 'M6 7v10 M4 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M4 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M16 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0 M18 17V9a4 4 0 0 0-4-4h-2 m3-3-3 3 3 3',
   issue: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 8v5 M12 16h.01',
@@ -27,6 +27,23 @@ const paths: Record<string, string> = {
   mail: 'M3 5h18v14H3z m0 0 9 8 9-8',
   arrow: 'M5 12h14 m-5-5 5 5-5 5',
   logout: 'M9 3H4v18h5 M9 12h12 m-5-5 5 5-5 5',
+  plus: 'M12 5v14 M5 12h14',
+  minus: 'M5 12h14',
+  up: 'm6 15 6-6 6 6',
+  down: 'm6 9 6 6 6-6',
+  left: 'm15 6-6 6 6 6',
+  right: 'm9 6 6 6-6 6',
+  dots: 'M6 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  comment: 'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z',
+  calendar: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v14H4z M4 9h16 M8 3v4 M16 3v4',
+  smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M8 14s1.5 2 4 2 4-2 4-2 M9 9h.01 M15 9h.01',
+  merge: 'M6 4v13a3 3 0 0 0 3 3h6 M6 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4 M18 17v-6a3 3 0 0 0-3-3h-4 M14 5l-3 3 3 3 M18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  'check-circle': 'M21 11.1V12a9 9 0 1 1-5.3-8.2 M8.5 11.5l3 3 7-7',
+  'x-circle': 'M21 11.1V12a9 9 0 1 1-5.3-8.2 M9 9l6 6 M15 9l-6 6',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M12 7v5l3 2',
+  circle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18',
+  'circle-dot': 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M12 11v5 M12 8h.01',
 }
 </script>
 <template>
@@ -39,7 +56,9 @@ const paths: Record<string, string> = {
     stroke-width="1.6"
     stroke-linecap="round"
     stroke-linejoin="round"
-    aria-hidden="true"
+    :role="label ? 'img' : undefined"
+    :aria-label="label"
+    :aria-hidden="label ? undefined : 'true'"
     class="app-icon"
   >
     <path :d="paths[name] || paths.grid" />

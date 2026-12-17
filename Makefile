@@ -71,6 +71,7 @@ test:
 check:
 	uv run --project server ruff check server scripts runner
 	uv run --project server ruff format --check server scripts runner
+	pnpm --dir website check:ui
 	$(MAKE) test
 	uv run --project server alembic -c server/alembic.ini check
 	pnpm --dir website build

@@ -17,8 +17,8 @@ const id = useId()
 <style scoped>
 textarea {
   width: 100%; min-height: 100px; resize: vertical; padding: 12px 14px;
-  border: 1px solid var(--line); border-radius: 8px;
+  border: 1px solid var(--line); border-radius: var(--radius-md);
   background: var(--input); color: var(--text); font: inherit;
 }
-textarea:focus-visible { outline: 2px solid var(--accent, #59d6ec); outline-offset: 2px; }
+textarea:focus-visible { outline: 2px solid var(--accent, var(--accent)); outline-offset: 2px; }
 </style>

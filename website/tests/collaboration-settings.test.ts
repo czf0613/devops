@@ -197,7 +197,11 @@ it('preserves milestone time when editing other fields and clears due date expli
   expect(api).toHaveBeenLastCalledWith('/repositories/12/catalog/3', 'PUT', expect.objectContaining({ data: expect.objectContaining({ due_at: milestone.data.due_at }) }))
   wrapper.unmount()
   wrapper = mount(CatalogEditor, { props: { repositoryId: 12, kind: 'milestone', kindLabel: '里程碑', entry: milestone } })
-  await input(wrapper, '截止日期（可选）').setValue('')
+  await wrapper.get('.date-trigger').trigger('click')
+  await flushPromises()
+  ;[...document.querySelectorAll<HTMLButtonElement>('.date-popup .text-button')]
+    .find((button) => button.textContent?.trim() === '清除')!
+    .click()
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   expect(api).toHaveBeenLastCalledWith('/repositories/12/catalog/3', 'PUT', expect.objectContaining({ data: expect.objectContaining({ due_at: null }) }))

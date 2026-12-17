@@ -11,6 +11,7 @@ import AppTextarea from './AppTextarea.vue'
 import AppButton from './AppButton.vue'
 import AppNotice from './AppNotice.vue'
 import DraftStatus from './DraftStatus.vue'
+import AppCheckbox from './AppCheckbox.vue'
 
 const props = defineProps<{ repository: Repository }>()
 const form = ref<HTMLFormElement>()
@@ -89,10 +90,16 @@ onMounted(load)
       <div class="policy-columns">
         <fieldset :disabled="disabled" class="policy-group">
           <legend>允许的合并方式</legend>
-          <label v-for="method in ['merge', 'squash', 'rebase'] as MergeMethod[]" :key="method" class="policy-option">
-            <input v-model="methods" type="checkbox" :value="method" :disabled="disabled" />
+          <AppCheckbox
+            v-for="method in ['merge', 'squash', 'rebase'] as MergeMethod[]"
+            :key="method"
+            v-model="methods"
+            :value="method"
+            :disabled="disabled"
+            class="policy-option"
+          >
             <span><strong>{{ methodLabels[method] }}</strong><small>{{ descriptions[method] }}</small></span>
-          </label>
+          </AppCheckbox>
           <p v-if="!methods.length" class="policy-invalid" role="alert">至少保留一种合并方式。</p>
         </fieldset>
         <fieldset :disabled="disabled" class="policy-group">
@@ -102,8 +109,8 @@ onMounted(load)
               label="需要的批准数" min="0" max="10" step="1" required :disabled="disabled" />
             <span class="muted">0 表示不要求批准</span>
           </div>
-          <label class="policy-option"><input v-model="stale" type="checkbox" :disabled="disabled" /><span>新提交需要重新批准</span></label>
-          <label class="policy-option"><input v-model="resolved" type="checkbox" :disabled="disabled" /><span>合并前需要解决所有讨论</span></label>
+          <AppCheckbox v-model="stale" :disabled="disabled" class="policy-option"><span>新提交需要重新批准</span></AppCheckbox>
+          <AppCheckbox v-model="resolved" :disabled="disabled" class="policy-option"><span>合并前需要解决所有讨论</span></AppCheckbox>
           <AppTextarea v-model="checks" label="必要检查（可选，每行一个）" rows="3" :disabled="disabled"
             hint="尚未上报或未通过的必要检查会阻止合并。" />
         </fieldset>
@@ -124,8 +131,7 @@ onMounted(load)
 .policy-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
 .policy-group { margin: 0; padding: 0; min-width: 0; border: 0; }
 .policy-group legend { font-size: 14px; font-weight: 600; margin-bottom: 16px; padding: 0; }
-.policy-option { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 18px; font-size: 14px; cursor: pointer; }
-.policy-option input { flex: 0 0 auto; width: 16px; height: 16px; min-height: 0; margin: 3px 0 0; padding: 0; accent-color: var(--accent); }
+.policy-option { margin: 0 0 18px; font-size: 14px; }
 .policy-option strong { font-weight: 500; }
 .policy-option small { display: block; margin-top: 5px; font-weight: 400; }
 .approval-row { display: flex; align-items: end; gap: 12px; margin-bottom: 20px; }

@@ -55,7 +55,6 @@ async function save(clear = false) {
   <div class="page-heading">
     <p class="eyebrow">ACCOUNT SECURITY</p>
     <h1>账号安全</h1>
-    <p>保护你的账号，管理旧系统凭据与登录设备。</p>
   </div>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
   <AppNotice v-model="message" tone="success" />

@@ -12,6 +12,7 @@ import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
 
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const route = useRoute(), router = useRouter(), run = ref<CIRun>(), selected = ref<number>()
 const text = ref(''), offset = ref(0), error = ref(''), logError = ref(''), busy = ref(false)
 const confirmation = ref<InstanceType<typeof AppConfirm>>()
@@ -41,7 +42,7 @@ async function load() {
     run.value = data; error.value = ''
     if (!selected.value) selected.value = data.jobs.flatMap(j => j.attempts)[0]?.id
     else await logs()
-  } catch (cause) { if (life === lifetime && current === reads) { error.value = errorText(cause); run.value = undefined; text.value = '' } }
+  } catch (cause) { if (life === lifetime && current === reads) error.value = errorText(cause) }
   finally { if (life === lifetime && current === reads) timer = setTimeout(load, 3000) }
 }
 async function action(kind: 'cancel' | 'rerun') {
@@ -92,5 +93,5 @@ async function action(kind: 'cancel' | 'rerun') {
 .steps li { padding: 8px 0; }
 .artifacts { padding-left: 20px; overflow-wrap: anywhere; }
 .artifacts li { margin: 8px 0; }
-.ci-log { width: 100%; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 640px; background: #090d14; padding: 20px; border-radius: 8px; line-height: 1.65; font-size: 13px; }
+.ci-log { width: 100%; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 640px; background: var(--code-bg); padding: 20px; border-radius: 8px; line-height: 1.65; font-size: 13px; }
 </style>

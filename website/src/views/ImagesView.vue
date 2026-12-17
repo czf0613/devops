@@ -44,7 +44,7 @@ async function load() {
     if (current !== reads || life !== generation) return
     data.value = result
     if (!result.items.some(ns => String(ns.id) === selectedId.value)) selectedId.value = ''
-  } catch (cause) { if (current === reads && life === generation) { data.value = undefined; selectedId.value = ''; error.value = errorText(cause) } }
+  } catch (cause) { if (current === reads && life === generation) error.value = errorText(cause) }
   finally { if (current === reads && life === generation) loading.value = false }
 }
 function filter(nextPage = 1) {

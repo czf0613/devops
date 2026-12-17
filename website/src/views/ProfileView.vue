@@ -54,7 +54,6 @@ async function changeEmail() {
   <div class="page-heading">
     <p class="eyebrow">MY PROFILE</p>
     <h1>个人资料</h1>
-    <p>维护你的姓名、用户名和联系信息。</p>
   </div>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
   <AppNotice v-model="message" tone="success" />

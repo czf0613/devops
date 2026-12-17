@@ -5,6 +5,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import AppSelect from '../src/components/AppSelect.vue'
 import AppConfirm from '../src/components/AppConfirm.vue'
 import SidebarNav from '../src/components/SidebarNav.vue'
+import AppCheckbox from '../src/components/AppCheckbox.vue'
+import AppDatePicker from '../src/components/AppDatePicker.vue'
 
 enableAutoUnmount(afterEach)
 afterEach(() => {
@@ -260,4 +262,75 @@ it('custom confirmation resolves cancel/accept and restores focus', async () => 
   dialog.querySelectorAll<HTMLButtonElement>('button')[1]!.click()
   expect(await accepted).toBe(true)
   expect(dialog.hasAttribute('open')).toBe(false)
+})
+
+describe('app checkbox', () => {
+  it('supports boolean and array models without a native control skin', async () => {
+    const single = mount(AppCheckbox, { attachTo: document.body, props: { modelValue: false, required: true } })
+    const input = single.get('input')
+    expect(input.element.type).toBe('checkbox')
+    expect(input.element.required).toBe(true)
+    await input.setValue(true)
+    expect(single.emitted('update:modelValue')).toEqual([[true]])
+    const group = mount(AppCheckbox, { attachTo: document.body, props: { modelValue: [1], value: 2 } })
+    expect((group.get('input').element as HTMLInputElement).checked).toBe(false)
+    await group.get('input').setValue(true)
+    expect(group.emitted('update:modelValue')).toEqual([[[1, 2]]])
+    const indeterminate = mount(AppCheckbox, { attachTo: document.body, props: { modelValue: false, indeterminate: true } })
+    expect((indeterminate.get('input').element as HTMLInputElement).indeterminate).toBe(true)
+  })
+})
+
+describe('custom date picker', () => {
+  it('selects dates, supports clearing and restores focus on Escape', async () => {
+    const wrapper = mount(AppDatePicker, { attachTo: document.body, props: { label: '截止日期', modelValue: '' } })
+    const trigger = wrapper.get('.date-trigger')
+    await trigger.trigger('click')
+    await flushPromises()
+    const popup = document.querySelector<HTMLElement>('.date-popup')!
+    expect(popup).not.toBeNull()
+    expect(trigger.attributes('aria-expanded')).toBe('true')
+    const footerButtons = [...popup.querySelectorAll<HTMLButtonElement>('.text-button')]
+    footerButtons.find((button) => button.textContent?.trim() === '今天')!.click()
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(document.activeElement).toBe(trigger.element)
+    await wrapper.setProps({ modelValue: '2026-10-08' })
+    await trigger.trigger('click')
+    await flushPromises()
+    const activePopup = document.querySelector<HTMLElement>('.date-popup')!
+    expect(activePopup.querySelector('[aria-pressed="true"]')?.textContent?.trim()).toBe('8')
+    activePopup.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    await nextTick()
+    expect(document.querySelector('.date-popup')).toBeNull()
+    expect(document.activeElement).toBe(trigger.element)
+    await trigger.trigger('click')
+    await flushPromises()
+    ;[...document.querySelectorAll<HTMLButtonElement>('.date-popup .text-button')]
+      .find((button) => button.textContent?.trim() === '清除')!
+      .click()
+    await nextTick()
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([''])
+  })
+})
+
+it('keeps the regular select panel at the trigger width and aligned to its left edge', async () => {
+  const wrapper = select()
+  const trigger = wrapper.get('[role="combobox"]')
+  vi.spyOn(trigger.element, 'getBoundingClientRect').mockReturnValue({
+    left: 120,
+    top: 200,
+    bottom: 240,
+    width: 260,
+    height: 40,
+    right: 380,
+    x: 120,
+    y: 200,
+    toJSON() {},
+  })
+  await trigger.trigger('click')
+  await nextTick()
+  const popup = document.querySelector<HTMLElement>('[role="listbox"]')!
+  expect(popup.style.width).toBe('260px')
+  expect(parseFloat(popup.style.left)).toBe(120)
 })

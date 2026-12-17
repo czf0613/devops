@@ -29,7 +29,7 @@ async function load() {
   try {
     const result = await api<{ items: CIWorker[] }>('/admin/ci/workers')
     if (life === lifetime && current === reads) { rows.value = result.items; error.value = '' }
-  } catch (cause) { if (life === lifetime && current === reads) { error.value = errorText(cause); rows.value = [] } }
+  } catch (cause) { if (life === lifetime && current === reads) error.value = errorText(cause) }
   finally { if (life === lifetime && current === reads) { loading.value = false; timer = setTimeout(load, 10000) } }
 }
 async function change(action: 'create' | 'drain' | 'resume' | 'revoke' | 'register', worker?: CIWorker) {
@@ -64,7 +64,7 @@ async function change(action: 'create' | 'drain' | 'resume' | 'revoke' | 'regist
     </form>
     <details class="installation"><summary>安装与启动 worker</summary><p class="muted">先安装 uv 和 Git；使用 Git LFS 的仓库还需安装 Git LFS。下面的安装命令自动准备 Python 3.14。</p><pre>{{ installCommand }}</pre><p><a class="text-link" :href="wheel">下载安装包</a> · <a class="text-link" :href="wheel + '.sha256'">SHA-256 校验</a></p><pre>devops-runner register --server {{ serverOrigin }}
 devops-runner doctor
-devops-runner run</pre><p class="muted">注册时交互输入一次性令牌。配置和工作目录默认位于用户目录下的 .devops-runner。macOS arm64 已有实际测试，其他平台待真机验收。</p></details>
+devops-runner run</pre><p class="muted">注册时交互输入一次性令牌。配置和工作目录默认位于用户目录下的 .devops-runner。</p></details>
   </AppPanel>
   <AppPanel title="已配置构建机">
     <template #actions><AppButton variant="secondary" :disabled="loading" @click="load">刷新</AppButton></template>

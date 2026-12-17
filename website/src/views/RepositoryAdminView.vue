@@ -24,7 +24,7 @@ async function load(next = 1) {
     const result = await api<Page<AdminRepository>>(`/admin/repositories?${new URLSearchParams({ q: query.value, state: state.value, page: String(next) })}`)
     if (current !== reads) return
     rows.value = result.items; total.value = result.total; page.value = next
-  } catch (cause) { if (current === reads) { error.value = errorText(cause); rows.value = [] } }
+  } catch (cause) { if (current === reads) error.value = errorText(cause) }
   finally { if (current === reads) loading.value = false }
 }
 </script>

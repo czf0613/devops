@@ -15,6 +15,7 @@ import RegistryImages from '../components/RegistryImages.vue'
 import RegistryNamespaceCreate from '../components/RegistryNamespaceCreate.vue'
 
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const base = computed(() => `/repositories/${props.repository.id}/registry`)
 const canManage = computed(() => props.repository.permissions.is_owner && !props.repository.archived)
 const overview = ref<RegistryOverview>(), candidates = ref<Namespace[]>([])
@@ -43,7 +44,7 @@ async function load() {
       if (current === reads && life === lifetime) candidates.value = list
     }
   } catch (cause) {
-    if (current === reads && life === lifetime) { error.value = errorText(cause); overview.value = undefined; selectedId.value = ''; candidates.value = [] }
+    if (current === reads && life === lifetime) error.value = errorText(cause)
   } finally { if (current === reads && life === lifetime) loading.value = false }
 }
 async function mutate(action: () => Promise<unknown>, success: string) {

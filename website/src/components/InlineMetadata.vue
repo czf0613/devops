@@ -6,6 +6,7 @@ import type { RepositoryMember } from '../repositories'
 import AppButton from './AppButton.vue'
 import AppSelect from './AppSelect.vue'
 import AppNotice from './AppNotice.vue'
+import AppCheckbox from './AppCheckbox.vue'
 const props = defineProps<{ item: WorkItem; catalog: Catalog[]; members: RepositoryMember[] }>()
 type Field = 'assignees' | 'label' | 'type' | 'milestone'
 const emit = defineEmits<{ updated: [] }>()
@@ -63,10 +64,15 @@ async function save() {
       <form v-if="editing === field" @submit.prevent="save" @keydown.esc.stop.prevent="cancel">
         <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
         <div v-if="field === 'assignees' || field === 'label'" class="check-options">
-          <label v-for="entry in field === 'assignees'
-            ? members.filter(m => m.status === 'active').map(m => ({ id: m.user_id, name: m.display_name })) : entries" :key="entry.id">
-            <input v-model="values" type="checkbox" :value="entry.id" :disabled="busy" />{{ entry.name }}
-          </label>
+          <AppCheckbox
+            v-for="entry in field === 'assignees'
+              ? members.filter(m => m.status === 'active').map(m => ({ id: m.user_id, name: m.display_name })) : entries"
+            :key="entry.id"
+            v-model="values"
+            :value="entry.id"
+            :disabled="busy"
+            >{{ entry.name }}</AppCheckbox
+          >
           <p v-if="field === 'label' && !entries.length" class="muted">暂无标签，可在 Settings 中添加。</p>
         </div>
         <AppSelect v-else v-model="single" :label="label" hide-label :disabled="busy"

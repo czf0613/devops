@@ -11,6 +11,7 @@ import AppButton from '../components/AppButton.vue'
 import AppInput from '../components/AppInput.vue'
 import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppTextarea from '../components/AppTextarea.vue'
 import Pager from '../components/Pager.vue'
 import RepositoryActivity from '../components/RepositoryActivity.vue'
@@ -19,6 +20,17 @@ const router = useRouter()
 const route = useRoute()
 const rows = ref<Repository[]>([]), page = ref(1), total = ref(0), busy = ref(false)
 const creating = ref(false), error = ref(''), query = ref('')
+const expandedDescriptions = ref(new Set<number>())
+function needsExpand(repo: Repository) {
+  const text = repo.description ?? ''
+  return text.length > 60 || text.includes('\n')
+}
+function toggleDescription(id: number) {
+  const next = new Set(expandedDescriptions.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedDescriptions.value = next
+}
 watch(() => route.query.create, value => { creating.value = value === '1' }, { immediate: true })
 const form = reactive({ name: '', description: '' })
 async function load(next = 1) {
@@ -47,8 +59,8 @@ onMounted(() => load())
 
 <template>
   <div class="page-heading heading-row">
-    <div><p class="eyebrow">REPOSITORIES</p><h1>工程仓库</h1><p>从代码开始，组织团队协作。这里显示你拥有或参与的私有仓库。</p></div>
-    <AppButton :disabled="busy" @click="creating = !creating">{{ creating ? '收起表单' : '＋ 创建仓库' }}</AppButton>
+    <div><p class="eyebrow">REPOSITORIES</p><h1>工程仓库</h1><p>这里显示你拥有或参与的私有仓库。</p></div>
+    <AppButton :disabled="busy" @click="creating = !creating"><AppIcon v-if="!creating" name="plus" :size="14" />{{ creating ? '收起表单' : '创建仓库' }}</AppButton>
   </div>
   <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
   <AppPanel v-if="creating" title="创建私有仓库" :description="`拥有者：@${auth.user?.username}。创建后可添加成员并分配权限。`">
@@ -71,13 +83,14 @@ onMounted(() => load())
             <RouterLink class="text-link" :to="repositoryUrl(repo)">{{ repo.full_name }}</RouterLink>
             <AppBadge>私有</AppBadge><AppBadge v-if="repo.archived">已归档</AppBadge>
           </div>
-          <p class="repository-description" :title="repo.description || undefined">{{ repo.description || '暂无简介' }}</p>
+          <p class="repository-description" :class="{ expanded: expandedDescriptions.has(repo.id) }">{{ repo.description || '暂无简介' }}</p>
           <div class="repository-meta">
             <AppBadge :tone="repo.permissions.is_owner ? 'blue' : undefined">{{ repo.permissions.is_owner ? '拥有者' : repo.permissions.is_admin ? '仓库管理员' : '成员' }}</AppBadge>
             <span v-if="repo.permissions.role">{{ repo.permissions.role }}</span>
             <span>{{ repo.permissions.access === 'write' ? '读写' : '只读' }}</span>
             <span>{{ repo.member_count }} 位成员</span>
             <time :datetime="repo.created_at">创建于 {{ dateText(repo.created_at) }}</time>
+            <button v-if="needsExpand(repo)" type="button" class="text-button repository-description-toggle" :aria-expanded="expandedDescriptions.has(repo.id)" @click="toggleDescription(repo.id)">{{ expandedDescriptions.has(repo.id) ? '收起简介' : '展开简介' }}</button>
           </div>
         </div>
         <RepositoryActivity :repository-id="repo.id" />
@@ -96,6 +109,7 @@ onMounted(() => load())
 .repository-title { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .repository-title .text-link { min-width: 0; max-width: 100%; font-size: 18px; font-weight: 650; color: var(--accent); overflow-wrap: anywhere; }
 .repository-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; white-space: pre-line; color: var(--muted); margin: 10px 0 16px; line-height: 1.65; font-size: 14px; }
+.repository-description.expanded { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .repository-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 850px) {
   .repository-row { flex-direction: column; align-items: stretch; gap: 16px; }

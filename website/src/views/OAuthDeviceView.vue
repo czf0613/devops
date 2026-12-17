@@ -5,6 +5,7 @@ import { api, errorText } from '../api'
 import AppButton from '../components/AppButton.vue'
 import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
+import AppInput from '../components/AppInput.vue'
 
 const route = useRoute()
 const code = ref(typeof route.query.user_code === 'string' ? route.query.user_code : '')
@@ -35,8 +36,7 @@ async function decide(approve: boolean) {
   <AppNotice v-if="complete" tone="success" :duration="0">已处理，请返回终端查看结果。可以关闭此页面。</AppNotice>
   <AppPanel v-else title="确认设备" class="compact-form">
     <form v-if="!request" @submit.prevent="check">
-      <label for="device-code">设备代码</label>
-      <input id="device-code" v-model="code" required maxlength="9" placeholder="ABCD-EFGH" autocomplete="off" />
+      <AppInput v-model.trim="code" label="设备代码" required maxlength="9" placeholder="ABCD-EFGH" autocomplete="off" />
       <AppButton :busy="busy" type="submit">核对代码</AppButton>
     </form>
     <template v-else>

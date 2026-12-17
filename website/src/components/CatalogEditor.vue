@@ -10,6 +10,9 @@ import AppSelect from './AppSelect.vue'
 import AppNotice from './AppNotice.vue'
 import DraftStatus from './DraftStatus.vue'
 import DiscussionMarkdown from './DiscussionMarkdown.vue'
+import AppCheckbox from './AppCheckbox.vue'
+import AppDatePicker from './AppDatePicker.vue'
+import AppIcon from './AppIcon.vue'
 
 const props = defineProps<{ repositoryId: number; kind: Catalog['kind']; kindLabel: string; entry?: Catalog }>()
 const emit = defineEmits<{ saved: [entry: Catalog]; cancel: []; busy: [value: boolean] }>()
@@ -30,6 +33,7 @@ const fieldTypes = [
   { value: 'input', label: '单行文本' }, { value: 'textarea', label: '多行文本' },
   { value: 'select', label: '单选' }, { value: 'checkbox', label: '确认框' },
 ]
+const labelPalette = ['#36c8c4', '#56b6f0', '#89adff', '#bba0ff', '#ff969f', '#e8bd62', '#75e5bc', '#f472b6', '#a3e635', '#94a3b8']
 onMounted(() => {
   draft.restore()
   void nextTick(() => form.value?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }))
@@ -112,7 +116,23 @@ async function save() {
       <div class="catalog-primary-fields">
         <AppInput v-model="name" label="名称" required maxlength="80" :disabled="busy" />
         <div v-if="kind === 'label' || kind === 'type'" class="catalog-color-control">
-          <AppInput :model-value="validColor ? color : '#36c8c4'" label="颜色" type="color" :disabled="busy" @update:model-value="color = $event" />
+          <div class="color-field">
+            <span class="color-field-label">预设颜色</span>
+            <div class="color-swatches" role="group" aria-label="预设颜色">
+              <button
+                v-for="swatch in labelPalette"
+                :key="swatch"
+                type="button"
+                class="color-swatch"
+                :class="{ active: color.toLowerCase() === swatch }"
+                :style="{ background: swatch }"
+                :aria-label="`使用颜色 ${swatch}`"
+                :aria-pressed="color.toLowerCase() === swatch"
+                :disabled="busy"
+                @click="color = swatch"
+              />
+            </div>
+          </div>
           <AppInput v-model="color" label="颜色值" pattern="#[0-9a-fA-F]{6}" maxlength="7" required :disabled="busy" />
           <span class="catalog-preview" :style="{ borderColor: validColor ? color : undefined }"><i :style="{ background: validColor ? color : undefined }" />{{ name || '预览' }}</span>
         </div>
@@ -121,7 +141,7 @@ async function save() {
       </div>
       <AppTextarea v-model="description" label="说明（可选）" maxlength="2000" rows="2" :disabled="busy" class="catalog-description" />
       <div v-if="kind === 'milestone'" class="milestone-fields">
-        <AppInput v-model="due" label="截止日期（可选）" type="date" :disabled="busy" />
+        <AppDatePicker v-model="due" label="截止日期（可选）" :disabled="busy" />
         <AppSelect v-model="state" label="状态" :disabled="busy" :options="[{ value: 'open', label: '开放' }, { value: 'closed', label: '已关闭' }]" />
       </div>
       <template v-if="kind === 'template'">
@@ -146,8 +166,8 @@ async function save() {
           <div class="template-body-heading">
             <strong>字段 {{ index + 1 }}</strong>
             <div class="actions">
-              <AppButton variant="ghost" :disabled="busy || index === 0" :aria-label="`上移字段 ${index + 1}`" @click="moveField(index, -1)">↑</AppButton>
-              <AppButton variant="ghost" :disabled="busy || index === fields.length - 1" :aria-label="`下移字段 ${index + 1}`" @click="moveField(index, 1)">↓</AppButton>
+              <AppButton variant="ghost" :disabled="busy || index === 0" :aria-label="`上移字段 ${index + 1}`" @click="moveField(index, -1)"><AppIcon name="up" :size="14" /></AppButton>
+              <AppButton variant="ghost" :disabled="busy || index === fields.length - 1" :aria-label="`下移字段 ${index + 1}`" @click="moveField(index, 1)"><AppIcon name="down" :size="14" /></AppButton>
               <AppButton variant="ghost" :disabled="busy" :aria-label="`移除字段 ${index + 1}`" @click="removeField(index)">移除</AppButton>
             </div>
           </div>
@@ -159,7 +179,7 @@ async function save() {
           <AppInput v-model="field.description" label="提示（可选）" maxlength="2000" :disabled="busy" />
           <AppTextarea v-if="field.type === 'select'" :model-value="field.options.join('\n')" label="选项，每行一个" rows="3" required :disabled="busy"
             @update:model-value="field.options = $event.split('\n')" />
-          <label class="check-label"><input v-model="field.required" type="checkbox" :disabled="busy" />必填</label>
+          <AppCheckbox v-model="field.required" class="check-label" :disabled="busy">必填</AppCheckbox>
         </section>
       </template>
     </fieldset>
@@ -182,8 +202,11 @@ async function save() {
 .catalog-primary-fields { display: grid; grid-template-columns: minmax(200px, 1fr) minmax(300px, .65fr); gap: 20px; align-items: end; }
 .catalog-primary-fields > :only-child { grid-column: 1 / -1; }
 .catalog-primary-fields > .form-field, .catalog-color-control .form-field, .milestone-fields .form-field, .template-field-grid .form-field { margin: 0; }
-.catalog-color-control { display: grid; grid-template-columns: 44px 115px minmax(80px, 1fr); gap: 10px; align-items: end; }
-.catalog-color-control :deep(input[type='color']) { width: 44px; height: 44px; min-height: 44px; padding: 5px; cursor: pointer; }
+.catalog-color-control { display: grid; grid-template-columns: minmax(160px, 1fr) 115px minmax(80px, 1fr); gap: 10px; align-items: end; }
+.color-field-label { display: block; margin-bottom: 8px; font-size: 12px; font-weight: 550; color: var(--label); }
+.color-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.color-swatch { width: 26px; height: 26px; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; }
+.color-swatch.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--surface); }
 .catalog-preview { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 240px; overflow: hidden; white-space: nowrap; border: 1px solid var(--line); border-radius: 20px; padding: 4px 10px; margin-bottom: 7px; font-size: 12px; }
 .catalog-preview i { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .catalog-description :deep(textarea) { min-height: 76px; }

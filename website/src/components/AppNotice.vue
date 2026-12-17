@@ -46,9 +46,9 @@ onBeforeUnmount(() => clearTimeout(timer))
   </Teleport>
 </template>
 <style scoped>
-.app-notice { display: flex; align-items: flex-start; gap: 16px; }
+.app-notice { display: flex; align-items: center; gap: 16px; }
 .app-notice > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.app-notice button { display: inline-flex; padding: 2px; border: 0; border-radius: 4px; background: transparent; color: inherit; }
-.app-notice button:hover { background: #ffffff12; }
-.notice-floating { margin: 0; pointer-events: auto; box-shadow: 0 8px 28px #0006; }
+.app-notice button { display: inline-grid; place-items: center; width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; flex-shrink: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; }
+.app-notice button:hover { background: var(--hover-overlay); }
+.notice-floating { margin: 0; pointer-events: auto; box-shadow: 0 8px 28px var(--overlay-card); }
 </style>

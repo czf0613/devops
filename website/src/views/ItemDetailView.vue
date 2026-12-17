@@ -24,6 +24,8 @@ import AppSelect from '../components/AppSelect.vue'
 import AppTextarea from '../components/AppTextarea.vue'
 import AppNotice from '../components/AppNotice.vue'
 import AppConfirm from '../components/AppConfirm.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
+import AppIcon from '../components/AppIcon.vue'
 import Pager from '../components/Pager.vue'
 import DiscussionMarkdown from '../components/DiscussionMarkdown.vue'
 import DiscussionEditor from '../components/DiscussionEditor.vue'
@@ -36,6 +38,7 @@ import ItemRelations from '../components/ItemRelations.vue'
 import DiffViewer from '../components/DiffViewer.vue'
 
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const route = useRoute(),
   router = useRouter(),
   number = Number(route.params.number)
@@ -444,9 +447,12 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <AppNotice v-if="error" tone="error">{{ error }}</AppNotice
-  ><AppNotice v-model="notice" tone="success" />
-  <template v-if="item">
+  <div class="item-workbench">
+    <div v-if="error || notice" class="item-workbench-notices">
+      <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>
+      <AppNotice v-model="notice" tone="success" />
+    </div>
+    <template v-if="item">
     <header class="item-heading">
       <div class="heading-row">
         <form v-if="titleEditing" class="title-edit" @submit.prevent="saveEdit('title')" @keydown.esc.stop.prevent="cancelEdit('title')">
@@ -502,62 +508,9 @@ onUnmounted(() => {
         ><span v-if="tab.key === 'checks'">{{ pull.checks.length }}</span></RouterLink
       >
     </nav>
-    <section v-if="section === 'commits' && comparison" class="commit-list">
-      <p v-if="comparison.commits_truncated" class="muted">仅显示前 1000 个提交</p>
-      <div v-for="commit in comparison.commits" :key="commit.sha" class="commit-row">
-        <div>
-          <RouterLink :to="`${repositoryUrl(repository)}/commit/${commit.sha}`">{{
-            commit.title
-          }}</RouterLink
-          ><small>{{ commit.author }} · {{ dateText(commit.date) }}</small>
-        </div>
-        <RouterLink :to="`${repositoryUrl(repository)}/commit/${commit.sha}`"
-          ><code>{{ commit.sha.slice(0, 8) }}</code></RouterLink
-        >
-      </div>
-    </section>
-    <section v-if="section === 'checks' && pull" class="checks-panel">
-      <h3>提交检查</h3>
-      <p v-if="!pull.checks_configured" class="muted">未配置检查</p>
-      <p v-else-if="!pull.checks.length" class="muted">等待必要检查结果</p>
-      <div v-for="check in pull.checks" :key="check.id" class="check-row">
-        <AppBadge
-          :tone="
-            check.status === 'success' ? 'green' : check.status === 'failure' ? 'red' : undefined
-          "
-          >{{
-            {
-              queued: '等待中',
-              running: '运行中',
-              success: '通过',
-              failure: '失败',
-              cancelled: '已取消',
-            }[check.status] || check.status
-          }}</AppBadge
-        ><strong>{{ check.name }}</strong
-        ><span>{{ check.details }}</span
-        ><a
-          v-if="check.external_url"
-          :href="check.external_url"
-          target="_blank"
-          rel="noopener noreferrer"
-          >详情 ↗</a
-        >
-      </div>
-    </section>
-    <DiffViewer
-      v-if="diffVisited && comparison && pull"
-      v-show="section === 'changes'"
-      :active="section === 'changes'"
-      :repository="repository"
-      :comparison="comparison"
-      :number="item.number"
-      :pull="pull"
-      :can-comment="item.permissions.can_comment && item.state === 'open'"
-      @updated="load(timeline.page, false)"
-    />
-    <div v-show="section === 'conversation'" class="item-layout">
-      <main class="item-main">
+      <div class="item-layout">
+        <div class="item-main-scroll">
+          <main v-show="section === 'conversation'" class="item-main">
         <article id="issue-body" class="comment-card">
           <header>
             <strong>{{ item.author.display_name }}</strong
@@ -619,7 +572,7 @@ onUnmounted(() => {
               @updated="load(timeline.page, false)"
             />
             <div v-else-if="!entry.comment" :id="`event-${entry.id}`" class="timeline-event">
-              <span class="timeline-symbol">●</span
+              <span class="timeline-symbol" aria-hidden="true"></span
               ><span
                 ><strong>{{ entry.actor?.display_name || '系统' }}</strong>
                 {{ labels[entry.action] || entry.action }}
@@ -650,7 +603,7 @@ onUnmounted(() => {
         <section v-if="item.backlinks.length" class="backlinks">
           <h3>被提及</h3>
           <div v-for="reference in item.backlinks" :key="reference.id" class="timeline-event">
-            <span>↗</span
+            <AppIcon name="arrow" :size="14" />
             ><RouterLink :to="reference.url"
               >{{ reference.source.title
               }}<template v-if="reference.source.kind !== 'commit'">
@@ -691,8 +644,278 @@ onUnmounted(() => {
           </div>
         </form>
         <AppNotice v-else>{{ item.locked ? '讨论已锁定' : '仓库已归档' }}</AppNotice>
-      </main>
-      <aside class="item-sidebar">
+          </main>
+          <section v-if="section === 'commits' && comparison" class="commit-list">
+            <p v-if="comparison.commits_truncated" class="muted">仅显示前 1000 个提交</p>
+            <div v-for="commit in comparison.commits" :key="commit.sha" class="commit-row">
+              <div>
+                <RouterLink :to="`${repositoryUrl(repository)}/commit/${commit.sha}`">{{
+                  commit.title
+                }}</RouterLink
+                ><small>{{ commit.author }} · {{ dateText(commit.date) }}</small>
+              </div>
+              <RouterLink :to="`${repositoryUrl(repository)}/commit/${commit.sha}`"
+                ><code>{{ commit.sha.slice(0, 8) }}</code></RouterLink
+              >
+            </div>
+          </section>
+          <section v-if="section === 'checks' && pull" class="checks-panel">
+            <h3>提交检查</h3>
+            <p v-if="!pull.checks_configured" class="muted">未配置检查</p>
+            <p v-else-if="!pull.checks.length" class="muted">等待必要检查结果</p>
+            <div v-for="check in pull.checks" :key="check.id" class="check-row">
+              <AppBadge
+                :tone="
+                  check.status === 'success' ? 'green' : check.status === 'failure' ? 'red' : undefined
+                "
+                >{{
+                  {
+                    queued: '等待中',
+                    running: '运行中',
+                    success: '通过',
+                    failure: '失败',
+                    cancelled: '已取消',
+                  }[check.status] || check.status
+                }}</AppBadge
+              ><strong>{{ check.name }}</strong
+              ><span>{{ check.details }}</span
+              ><a
+                v-if="check.external_url"
+                :href="check.external_url"
+                target="_blank"
+                rel="noopener noreferrer"
+                >详情 ↗</a
+              >
+            </div>
+          </section>
+          <DiffViewer
+            v-if="diffVisited && comparison && pull"
+            v-show="section === 'changes'"
+            :active="section === 'changes'"
+            :repository="repository"
+            :comparison="comparison"
+            :number="item.number"
+            :pull="pull"
+            :can-comment="item.permissions.can_comment && item.state === 'open'"
+            @updated="load(timeline.page, false)"
+          />
+          <section
+            v-if="pull && (section === 'conversation' || section === 'changes')"
+            class="pull-discussions"
+          >
+            <h3>代码审阅</h3>
+            <div
+              v-for="thread in threads"
+              :id="`reviewthread-${thread.id}`"
+              :key="thread.id"
+              class="review-thread"
+            >
+              <div class="heading-row">
+                <div>
+                  <code>{{ thread.path }}</code> · {{ thread.start_line }}–{{ thread.end_line }} 行
+                  <AppBadge v-if="thread.outdated">旧版本</AppBadge
+                  ><AppBadge v-if="thread.resolved" tone="green">已解决</AppBadge>
+                </div>
+                <AppButton
+                  v-if="item.permissions.can_comment && thread.comments.some((c) => !c.pending)"
+                  variant="secondary"
+                  :disabled="busy"
+                  @click="
+                    action(
+                      `${pullPath}/threads/${thread.id}/resolved?resolved=${!thread.resolved}`,
+                      'PUT',
+                    )
+                  "
+                  >{{ thread.resolved ? '重新打开讨论' : '解决讨论' }}</AppButton
+                >
+              </div>
+              <CommentCard
+                v-for="comment in thread.comments"
+                :key="comment.id"
+                :comment="comment"
+                :item="item"
+                :repository="repository"
+                @updated="load(timeline.page, false)"
+              />
+              <form
+                v-if="item.permissions.can_comment"
+                class="thread-reply"
+                @submit.prevent="postReply(thread.id)"
+              >
+                <AppTextarea v-model="reply[thread.id]" label="回复讨论" rows="2" required :disabled="busy" /><AppButton
+                  type="submit"
+                  variant="secondary"
+                  :disabled="busy || !reply[thread.id]?.trim()"
+                  >回复</AppButton><DraftStatus v-if="reply[thread.id]" :message="replyDraft.message.value" />
+              </form>
+            </div>
+            <p v-if="!threads.length" class="muted">
+              暂无行评论。可在文件变更中点击行号开始讨论，按住 Shift 选择多行。
+            </p>
+            <div
+              v-for="review in pull.reviews.filter((r) => r.state !== 'pending')"
+              :id="`review-${review.id}`"
+              :key="review.id"
+              class="review-summary"
+            >
+              <strong>{{ review.author.display_name }}</strong> ·
+              {{
+                {
+                  pending: '审阅草稿',
+                  approved: '批准了这些变更',
+                  changes_requested: '要求修改',
+                  commented: '提交了评论',
+                  dismissed: '审阅已撤销',
+                }[review.state]
+              }}
+              <span v-if="review.head_sha !== pull.head_sha" class="muted">· 对应旧提交</span
+              ><button
+                v-if="
+                  item.permissions.can_manage && ['approved', 'changes_requested'].includes(review.state)
+                "
+                class="text-button"
+                @click="action(`${pullPath}/reviews/${review.id}/dismiss`, 'POST')"
+              >
+                撤销审阅
+              </button>
+            </div>
+            <form
+              v-if="item.permissions.can_comment && item.state === 'open'"
+              class="review-form"
+              @submit.prevent="submitReview"
+            >
+              <h3>{{ pendingReview ? '提交待发表的审阅' : '提交审阅' }}</h3>
+              <DiscussionEditor
+                v-model="reviewBody"
+                :repository-id="repository.id"
+                :number="item.number"
+                label="审阅说明"
+                :disabled="busy"
+              /><DraftStatus :message="reviewDraft.message.value" />
+              <AppNotice v-if="reviewHead !== pull.head_sha">源分支已有新提交。请检查最新变更后继续审阅。
+                <button type="button" class="text-button" :disabled="busy" @click="reviewHead = pull.head_sha">已检查，基于当前提交继续</button>
+              </AppNotice>
+              <AppSelect
+                v-model="reviewState"
+                label="审阅结论"
+                :options="[
+                  { value: 'commented', label: '评论' },
+                  ...(repository.permissions.access === 'write' && item.author.id !== auth.user?.id
+                    ? [
+                        { value: 'approved', label: '批准' },
+                        { value: 'changes_requested', label: '要求修改' },
+                      ]
+                    : []),
+                ]"
+              /><AppButton type="submit" :busy="busy" :disabled="reviewHead !== pull.head_sha || (reviewState === 'commented' && !reviewBody.trim() && !pendingReview)">提交审阅</AppButton>
+            </form>
+            <div v-if="item.permissions.can_edit && item.state === 'open'" class="reviewer-settings">
+              <button class="text-button" :disabled="busy" :aria-expanded="reviewersEditing" @click="toggleReviewers">
+                {{ reviewersEditing ? '取消调整' : '调整审阅者 / 目标分支' }}
+              </button>
+              <form
+                v-if="reviewersEditing"
+                @keydown.esc.stop.prevent="toggleReviewers"
+                @submit.prevent="
+                  action(pullPath, 'PATCH', {
+                    version: item.version,
+                    reviewer_ids: reviewerIds,
+                    base_ref: newBase,
+                  }).then(() => {
+                    if (!error) reviewersEditing = false
+                  })
+                "
+              >
+                <fieldset>
+                  <legend>审阅者</legend>
+                  <AppCheckbox
+                    v-for="member in members"
+                    :key="member.user_id"
+                    v-model="reviewerIds"
+                    :value="member.user_id"
+                    class="check-label"
+                    >{{ member.display_name }}</AppCheckbox
+                  >
+                </fieldset>
+                <AppSelect
+                  v-model="newBase"
+                  label="目标分支"
+                  :options="
+                    branches
+                      .filter((branch) => branch.name !== pull?.head_ref)
+                      .map((branch) => ({ value: branch.name, label: branch.name }))
+                  "
+                /><div class="actions"><AppButton type="submit" :busy="busy">保存</AppButton><AppButton variant="secondary" :disabled="busy" @click="toggleReviewers">取消</AppButton></div>
+              </form>
+              <AppButton
+                variant="secondary"
+                :disabled="busy"
+                @click="action(pullPath, 'PATCH', { version: item.version, draft: !pull.draft })"
+                >{{ pull.draft ? '标记为可审阅' : '转为草稿' }}</AppButton
+              >
+            </div>
+          </section>
+          <section v-if="pull && item.state === 'open'" class="merge-panel">
+            <h3>合并 Pull request</h3>
+            <AppSelect
+              v-model="method"
+              label="合并方式"
+              :options="pull.policy.methods.map((value) => ({ value, label: methodLabels[value] }))"
+            />
+            <div class="merge-status" :class="mergeCheck?.status">
+              <strong>{{
+                {
+                  clean: '没有合并冲突',
+                  conflict: '存在合并冲突',
+                  checking: '正在检测合并冲突…',
+                  error: '冲突检测失败',
+                }[mergeCheck?.status || 'checking']
+              }}</strong
+              ><span v-if="mergeCheck?.error">{{ mergeCheck.error }}</span
+              ><button
+                v-if="mergeCheck?.status === 'error'"
+                class="text-button"
+                @click="action(`${pullPath}/retry-checks`, 'POST')"
+              >
+                重新检测
+              </button>
+            </div>
+            <template v-if="mergeCheck?.status === 'conflict'"
+              ><ul>
+                <li v-for="file in mergeCheck.conflicts" :key="file">
+                  <code>{{ file }}</code>
+                </li>
+              </ul>
+              <p class="muted">在本地更新源分支并解决冲突后推送，系统会重新检测。</p></template
+            >
+            <ul v-if="pull.reasons.length">
+              <li v-for="reason in pull.reasons" :key="reason">{{ reason }}</li>
+            </ul>
+            <p v-if="pull.base_missing || pull.head_missing" class="error">源分支或目标分支已删除</p>
+            <AppNotice v-if="pull.merge_intent?.error" tone="error">{{
+              pull.merge_intent.error
+            }}</AppNotice>
+            <p v-if="pendingMerge" class="muted">正在合并并更新记录…</p>
+            <template v-if="pull.can_merge"
+              ><AppTextarea
+                v-model="mergeMessage"
+                label="合并说明（可选）"
+                rows="2"
+                maxlength="65536"
+              /><DraftStatus :message="mergeDraft.message.value" /><AppCheckbox
+                v-model="deleteBranch"
+                class="check-label"
+                :disabled="
+                  repository.protect_push || (repository.protect_main && pull.head_ref === 'main')
+                "
+                >合并后删除源分支</AppCheckbox
+              ><AppButton :disabled="!mergeable || busy" :busy="pendingMerge" @click="merge">{{
+                methodLabels[method]
+              }}</AppButton></template
+            >
+          </section>
+        </div>
+        <aside class="item-sidebar">
         <InlineMetadata :item="item" :catalog="catalog" :members="members" @updated="load(timeline.page, false)" />
         <div class="sidebar-block">
           <h3>通知</h3>
@@ -706,18 +929,17 @@ onUnmounted(() => {
               })
             "
             >{{ item.subscription.watching ? '取消订阅' : '订阅' }}</AppButton
-          ><label class="check-label"
-            ><input
-              type="checkbox"
-              :checked="item.subscription.email"
-              :disabled="busy"
-              @change="
-                action(`${path}/subscription`, 'PUT', {
-                  watching: true,
-                  email: ($event.target as HTMLInputElement).checked,
-                })
-              "
-            />邮件通知</label
+          ><AppCheckbox
+            class="check-label"
+            :model-value="item.subscription.email"
+            :disabled="busy"
+            @update:model-value="
+              action(`${path}/subscription`, 'PUT', {
+                watching: true,
+                email: $event === true,
+              })
+            "
+            >邮件通知</AppCheckbox
           >
         </div>
         <div v-if="item.permissions.can_manage" class="sidebar-block">
@@ -741,222 +963,10 @@ onUnmounted(() => {
               >确认移交</AppButton><AppButton variant="secondary" @click="transferring = false">取消</AppButton>
           </form>
         </div>
-      </aside>
-    </div>
-    <section
-      v-if="pull && (section === 'conversation' || section === 'changes')"
-      class="pull-discussions"
-    >
-      <h3>代码审阅</h3>
-      <div
-        v-for="thread in threads"
-        :id="`reviewthread-${thread.id}`"
-        :key="thread.id"
-        class="review-thread"
-      >
-        <div class="heading-row">
-          <div>
-            <code>{{ thread.path }}</code> · {{ thread.start_line }}–{{ thread.end_line }} 行
-            <AppBadge v-if="thread.outdated">旧版本</AppBadge
-            ><AppBadge v-if="thread.resolved" tone="green">已解决</AppBadge>
-          </div>
-          <AppButton
-            v-if="item.permissions.can_comment && thread.comments.some((c) => !c.pending)"
-            variant="secondary"
-            :disabled="busy"
-            @click="
-              action(
-                `${pullPath}/threads/${thread.id}/resolved?resolved=${!thread.resolved}`,
-                'PUT',
-              )
-            "
-            >{{ thread.resolved ? '重新打开讨论' : '解决讨论' }}</AppButton
-          >
-        </div>
-        <CommentCard
-          v-for="comment in thread.comments"
-          :key="comment.id"
-          :comment="comment"
-          :item="item"
-          :repository="repository"
-          @updated="load(timeline.page, false)"
-        />
-        <form
-          v-if="item.permissions.can_comment"
-          class="thread-reply"
-          @submit.prevent="postReply(thread.id)"
-        >
-          <AppTextarea v-model="reply[thread.id]" label="回复讨论" rows="2" required :disabled="busy" /><AppButton
-            type="submit"
-            variant="secondary"
-            :disabled="busy || !reply[thread.id]?.trim()"
-            >回复</AppButton><DraftStatus v-if="reply[thread.id]" :message="replyDraft.message.value" />
-        </form>
+        </aside>
       </div>
-      <p v-if="!threads.length" class="muted">
-        暂无行评论。可在文件变更中点击行号开始讨论，按住 Shift 选择多行。
-      </p>
-      <div
-        v-for="review in pull.reviews.filter((r) => r.state !== 'pending')"
-        :id="`review-${review.id}`"
-        :key="review.id"
-        class="review-summary"
-      >
-        <strong>{{ review.author.display_name }}</strong> ·
-        {{
-          {
-            pending: '审阅草稿',
-            approved: '批准了这些变更',
-            changes_requested: '要求修改',
-            commented: '提交了评论',
-            dismissed: '审阅已撤销',
-          }[review.state]
-        }}
-        <span v-if="review.head_sha !== pull.head_sha" class="muted">· 对应旧提交</span
-        ><button
-          v-if="
-            item.permissions.can_manage && ['approved', 'changes_requested'].includes(review.state)
-          "
-          class="text-button"
-          @click="action(`${pullPath}/reviews/${review.id}/dismiss`, 'POST')"
-        >
-          撤销审阅
-        </button>
-      </div>
-      <form
-        v-if="item.permissions.can_comment && item.state === 'open'"
-        class="review-form"
-        @submit.prevent="submitReview"
-      >
-        <h3>{{ pendingReview ? '提交待发表的审阅' : '提交审阅' }}</h3>
-        <DiscussionEditor
-          v-model="reviewBody"
-          :repository-id="repository.id"
-          :number="item.number"
-          label="审阅说明"
-          :disabled="busy"
-        /><DraftStatus :message="reviewDraft.message.value" />
-        <AppNotice v-if="reviewHead !== pull.head_sha">源分支已有新提交。请检查最新变更后继续审阅。
-          <button type="button" class="text-button" :disabled="busy" @click="reviewHead = pull.head_sha">已检查，基于当前提交继续</button>
-        </AppNotice>
-        <AppSelect
-          v-model="reviewState"
-          label="审阅结论"
-          :options="[
-            { value: 'commented', label: '评论' },
-            ...(repository.permissions.access === 'write' && item.author.id !== auth.user?.id
-              ? [
-                  { value: 'approved', label: '批准' },
-                  { value: 'changes_requested', label: '要求修改' },
-                ]
-              : []),
-          ]"
-        /><AppButton type="submit" :busy="busy" :disabled="reviewHead !== pull.head_sha || (reviewState === 'commented' && !reviewBody.trim() && !pendingReview)">提交审阅</AppButton>
-      </form>
-      <div v-if="item.permissions.can_edit && item.state === 'open'" class="reviewer-settings">
-        <button class="text-button" :disabled="busy" :aria-expanded="reviewersEditing" @click="toggleReviewers">
-          {{ reviewersEditing ? '取消调整' : '调整审阅者 / 目标分支' }}
-        </button>
-        <form
-          v-if="reviewersEditing"
-          @keydown.esc.stop.prevent="toggleReviewers"
-          @submit.prevent="
-            action(pullPath, 'PATCH', {
-              version: item.version,
-              reviewer_ids: reviewerIds,
-              base_ref: newBase,
-            }).then(() => {
-              if (!error) reviewersEditing = false
-            })
-          "
-        >
-          <fieldset>
-            <legend>审阅者</legend>
-            <label v-for="member in members" :key="member.user_id" class="check-label"
-              ><input v-model="reviewerIds" type="checkbox" :value="member.user_id" />{{
-                member.display_name
-              }}</label
-            >
-          </fieldset>
-          <AppSelect
-            v-model="newBase"
-            label="目标分支"
-            :options="
-              branches
-                .filter((branch) => branch.name !== pull?.head_ref)
-                .map((branch) => ({ value: branch.name, label: branch.name }))
-            "
-          /><div class="actions"><AppButton type="submit" :busy="busy">保存</AppButton><AppButton variant="secondary" :disabled="busy" @click="toggleReviewers">取消</AppButton></div>
-        </form>
-        <AppButton
-          variant="secondary"
-          :disabled="busy"
-          @click="action(pullPath, 'PATCH', { version: item.version, draft: !pull.draft })"
-          >{{ pull.draft ? '标记为可审阅' : '转为草稿' }}</AppButton
-        >
-      </div>
-    </section>
-    <section v-if="pull && item.state === 'open'" class="merge-panel">
-      <h3>合并 Pull request</h3>
-      <AppSelect
-        v-model="method"
-        label="合并方式"
-        :options="pull.policy.methods.map((value) => ({ value, label: methodLabels[value] }))"
-      />
-      <div class="merge-status" :class="mergeCheck?.status">
-        <strong>{{
-          {
-            clean: '没有合并冲突',
-            conflict: '存在合并冲突',
-            checking: '正在检测合并冲突…',
-            error: '冲突检测失败',
-          }[mergeCheck?.status || 'checking']
-        }}</strong
-        ><span v-if="mergeCheck?.error">{{ mergeCheck.error }}</span
-        ><button
-          v-if="mergeCheck?.status === 'error'"
-          class="text-button"
-          @click="action(`${pullPath}/retry-checks`, 'POST')"
-        >
-          重新检测
-        </button>
-      </div>
-      <template v-if="mergeCheck?.status === 'conflict'"
-        ><ul>
-          <li v-for="file in mergeCheck.conflicts" :key="file">
-            <code>{{ file }}</code>
-          </li>
-        </ul>
-        <p class="muted">在本地更新源分支并解决冲突后推送，系统会重新检测。</p></template
-      >
-      <ul v-if="pull.reasons.length">
-        <li v-for="reason in pull.reasons" :key="reason">{{ reason }}</li>
-      </ul>
-      <p v-if="pull.base_missing || pull.head_missing" class="error">源分支或目标分支已删除</p>
-      <AppNotice v-if="pull.merge_intent?.error" tone="error">{{
-        pull.merge_intent.error
-      }}</AppNotice>
-      <p v-if="pendingMerge" class="muted">正在合并并更新记录…</p>
-      <template v-if="pull.can_merge"
-        ><AppTextarea
-          v-model="mergeMessage"
-          label="合并说明（可选）"
-          rows="2"
-          maxlength="65536"
-        /><DraftStatus :message="mergeDraft.message.value" /><label class="check-label"
-          ><input
-            v-model="deleteBranch"
-            type="checkbox"
-            :disabled="
-              repository.protect_push || (repository.protect_main && pull.head_ref === 'main')
-            "
-          />合并后删除源分支</label
-        ><AppButton :disabled="!mergeable || busy" :busy="pendingMerge" @click="merge">{{
-          methodLabels[method]
-        }}</AppButton></template
-      >
-    </section>
-  </template>
-  <p v-else-if="loading" class="muted">正在读取…</p>
-  <AppConfirm ref="confirmation" />
+    </template>
+    <p v-else-if="loading" class="muted">正在读取…</p>
+    <AppConfirm ref="confirmation" />
+  </div>
 </template>

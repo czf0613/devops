@@ -13,6 +13,7 @@ const dialog = ref<HTMLDialogElement>(),
   id = useId()
 let resolve: ((accepted: boolean) => void) | undefined
 let previousFocus: HTMLElement | null = null
+let previousOverflow = ''
 let execute: ((code: string) => Promise<void>) | undefined
 let generation = 0
 const verification = ref(false), code = ref(''), error = ref(''), sent = ref(''), busy = ref(false), sending = ref(false)
@@ -30,6 +31,8 @@ async function open(text: string, heading: string, label: string, operation?: (c
   previousFocus = document.activeElement as HTMLElement | null
   await nextTick()
   dialog.value?.showModal()
+  previousOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
   return new Promise<boolean>((done) => {
     resolve = done
   })
@@ -48,6 +51,7 @@ function finish(accepted: boolean) {
   execute = undefined
   code.value = ''
   dialog.value?.close()
+  document.body.style.overflow = previousOverflow
   previousFocus?.focus({ preventScroll: true })
 }
 function cancel() { if (!busy.value && !sending.value) finish(false) }
@@ -70,6 +74,7 @@ onUnmounted(() => {
   generation++
   resolve?.(false)
   dialog.value?.close()
+  document.body.style.overflow = previousOverflow
 })
 defineExpose({ ask, askVerified })
 </script>
@@ -78,6 +83,8 @@ defineExpose({ ask, askVerified })
     <dialog
       ref="dialog"
       class="confirm-dialog"
+      role="alertdialog"
+      aria-modal="true"
       :aria-labelledby="`${id}-title`"
       :aria-describedby="`${id}-message`"
       @cancel.prevent="cancel"

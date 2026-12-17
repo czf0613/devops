@@ -8,6 +8,7 @@ import AppNotice from '../components/AppNotice.vue'
 import DiscussionMarkdown from '../components/DiscussionMarkdown.vue'
 import DiffViewer from '../components/DiffViewer.vue'
 const props = defineProps<{ repository: Repository }>()
+defineEmits<{ repositoryUpdated: [repository: Repository] }>()
 const route = useRoute(),
   error = ref('')
 const commit = ref<{

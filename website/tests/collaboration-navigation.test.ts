@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '../src/api'
 import ItemRelations from '../src/components/ItemRelations.vue'
@@ -138,13 +139,52 @@ it('applies saved filters, keeps search in sync, and dismisses secondary filters
   expect(wrapper.get('.issue-search input').element.value).toBe('saved search')
   expect(wrapper.get('[aria-label="移除标签筛选"]').text()).toContain('Bug')
   await wrapper.get('summary').trigger('click')
-  await wrapper.get('input[type="date"]').setValue('2026-10-03')
+  await wrapper.get('.issue-more-filters .date-trigger').trigger('click')
+  await nextTick()
+  document.querySelector<HTMLButtonElement>('[aria-label="上个月"]')!.click()
+  await nextTick()
+  document.querySelector<HTMLButtonElement>('[aria-label="上个月"]')!.click()
+  await nextTick()
+  const dateCell = document.querySelector<HTMLButtonElement>('[data-date="2026-10-03"]')!
+  dateCell.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  dateCell.click()
   await flushPromises()
   expect(r.currentRoute.value.query.updated_after).toBe('2026-10-03T00:00:00Z')
+  expect(details.element.open).toBe(true)
   await details.trigger('keydown', { key: 'Escape' })
   expect(details.element.open).toBe(false)
   expect(document.activeElement).toBe(wrapper.get('summary').element)
   await wrapper.get('.active-issue-filters > .text-button').trigger('click')
   await flushPromises()
   expect(r.currentRoute.value.query).toEqual({ state: 'closed' })
+})
+
+it('ignores IME composition Enter in relation search and searches on plain Enter', async () => {
+  const r = await router('/repositories/alice/project/issue')
+  const calls: string[] = []
+  vi.mocked(api).mockImplementation(async path => {
+    calls.push(path)
+    if (path.startsWith('/repositories?page')) return { items: [repository], total: 1 }
+    return { items: [item(3)], total: 1, page: 1, page_size: 25 }
+  })
+  const wrapper = mount(ItemRelations, { props: { item: item(2), repository }, global: { plugins: [r] }, attachTo: document.body })
+  await wrapper.get('.relation-toggle').trigger('click')
+  await flushPromises()
+  const input = wrapper.get('.relation-search input')
+  await input.setValue('fix')
+  const searches = () => calls.filter((path) => path.includes('/items?')).length
+  const before = searches()
+  const composing = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  Object.defineProperty(composing, 'isComposing', { value: true })
+  input.element.dispatchEvent(composing)
+  await flushPromises()
+  expect(searches()).toBe(before)
+  const legacy = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  Object.defineProperty(legacy, 'keyCode', { value: 229 })
+  input.element.dispatchEvent(legacy)
+  await flushPromises()
+  expect(searches()).toBe(before)
+  await input.trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  expect(searches()).toBe(before + 1)
 })

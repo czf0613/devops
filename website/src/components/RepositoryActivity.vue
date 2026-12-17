@@ -44,7 +44,7 @@ const detail = computed(() => `所有分支，按提交时间统计，UTC 周一
 </script>
 
 <template>
-  <figure class="repo-activity" :aria-label="label" :title="detail">
+  <figure class="repo-activity" :aria-label="`${label}。${detail}`">
     <svg v-if="activity" viewBox="0 0 220 52" role="img" :aria-label="label" class="activity-chart">
       <title>{{ label }}。{{ detail }}</title>
       <path v-if="activity.total" :d="`M4,44 L${line.replaceAll(' ', ' L')} L216,44 Z`" class="activity-area" />

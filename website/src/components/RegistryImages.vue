@@ -27,12 +27,15 @@ watch(() => [props.repository.id, props.namespace.id, auth.user?.id], () => {
 watch(imagePage, () => { void loadImages() })
 async function loadImages() {
   const current = ++imageReads, life = lifetime
-  selectedImage.value = ''; images.value = []; imageTotal.value = 0; imageError.value = ''; loadingImages.value = false
+  imageError.value = ''
   loadingImages.value = true
   try {
     const data = await api<RegistryPage<RegistryImage>>(`${imageBase.value}/images?page=${imagePage.value}`)
     if (current !== imageReads || life !== lifetime) return
     images.value = data.items; imageTotal.value = data.total
+    if (selectedImage.value && !data.items.some((image) => image.name === selectedImage.value)) {
+      selectedImage.value = ''
+    }
   } catch (cause) { if (current === imageReads && life === lifetime) imageError.value = errorText(cause) }
   finally { if (current === imageReads && life === lifetime) loadingImages.value = false }
 }
@@ -40,8 +43,12 @@ watch([selectedImage, tagPage], () => { void loadTags() })
 watch(selectedImage, () => { tagPage.value = 1 })
 async function loadTags() {
   const current = ++tagReads, life = lifetime
-  tags.value = []; tagTotal.value = 0; tagError.value = ''; loadingTags.value = false
-  if (!selectedImage.value) return
+  tagError.value = ''
+  if (!selectedImage.value) {
+    tags.value = []
+    tagTotal.value = 0
+    return
+  }
   loadingTags.value = true
   try {
     const data = await api<RegistryPage<RegistryTag>>(`${imageBase.value}/tags?image=${encodeURIComponent(selectedImage.value)}&page=${tagPage.value}`)
@@ -76,17 +83,17 @@ function size(value?: number) { return value ? `${(value / 1024 / 1024).toFixed(
 <template>
   <AppNotice v-model="message" tone="success" placement="floating" />
   <AppNotice v-model="feedbackError" tone="error" placement="floating" />
-  <AppPanel :title="`${namespace.name} 的镜像`" description="选择镜像以查看标签。删除以 digest 为单位，会影响同一版本的所有标签。">
+  <AppPanel :title="`${namespace.name} 的镜像`" description="选择镜像以查看标签。删除以 digest 为单位，会影响同一版本的所有标签。" :aria-busy="loadingImages || loadingTags">
     <template #actions><AppButton variant="secondary" :disabled="busy || loadingImages" @click="loadImages">刷新镜像</AppButton></template>
     <AppNotice v-if="imageError" tone="error">{{ imageError }}</AppNotice>
-    <p v-if="loadingImages" class="muted">正在读取镜像…</p>
+    <p v-if="loadingImages && !images.length" class="muted">正在读取镜像…</p>
     <p v-else-if="!images.length && !imageError" class="empty-state">此 namespace 尚无镜像。推送到 {{ host }}/{{ namespace.name }}/&lt;image&gt;:&lt;tag&gt; 后刷新。</p>
     <div v-else class="image-list"><button v-for="item in images" :key="item.name" type="button" :class="{ active: selectedImage === item.name }" :disabled="busy" @click="selectedImage = item.name"><strong>{{ item.name }}</strong><small>{{ item.reference }}</small></button></div>
     <Pager v-if="imageTotal > 20" :page="imagePage" :total="imageTotal" :busy="busy || loadingImages" @change="imagePage = $event" />
     <div v-if="selectedImage" class="tag-section">
       <h3>{{ selectedImage }} 的标签</h3>
       <AppNotice v-if="tagError" tone="error">{{ tagError }}</AppNotice>
-      <p v-if="loadingTags" class="muted">正在读取版本…</p>
+      <p v-if="loadingTags && !tags.length" class="muted">正在读取版本…</p>
       <p v-else-if="!tags.length && !tagError" class="muted">暂无标签</p>
       <ul class="tag-list"><li v-for="tag in tags" :key="tag.tag"><div><strong>{{ tag.tag }}</strong><small v-if="tag.missing">已删除，请刷新</small><template v-else><code>{{ tag.digest }}</code><small>{{ tag.platforms?.length ? tag.platforms.join('、') : '单平台镜像' }} · {{ size(tag.size_bytes) }}<span v-if="tag.attestation_count"> · {{ tag.attestation_count }} 份构建证明</span></small></template></div><div v-if="tag.digest" class="actions"><AppButton variant="secondary" class="small" @click="copy(tag)">复制拉取命令</AppButton><AppButton v-if="canManage" variant="danger" class="small" :disabled="busy" @click="remove(tag)">删除版本</AppButton></div></li></ul>
       <Pager v-if="tagTotal > 20" :page="tagPage" :total="tagTotal" :busy="busy || loadingTags" @change="tagPage = $event" />

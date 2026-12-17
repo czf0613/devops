@@ -32,7 +32,7 @@ async function load() {
   try {
     const result = await api<AdminRepositoryDetail>(`/admin/repositories/${route.params.id}`)
     if (current === reads && life === lifetime) { repo.value = result; resetEditor() }
-  } catch (cause) { if (current === reads && life === lifetime) { error.value = errorText(cause); repo.value = undefined } }
+  } catch (cause) { if (current === reads && life === lifetime) error.value = errorText(cause) }
   finally { if (current === reads && life === lifetime) loading.value = false }
 }
 async function perform(suffix: string, method: string, body: Record<string, unknown>, title: string, description: string, success: string) {

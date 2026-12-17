@@ -13,6 +13,7 @@ import DiscussionEditor from './DiscussionEditor.vue'
 import ReactionMenu from './ReactionMenu.vue'
 import DraftStatus from './DraftStatus.vue'
 import { useDraft } from '../drafts'
+import AppIcon from './AppIcon.vue'
 const props = defineProps<{ comment: Comment; item: WorkItem; repository: Repository }>()
 const emit = defineEmits<{ updated: [] }>()
 const editing = ref(false),
@@ -26,7 +27,13 @@ const confirmation = ref<InstanceType<typeof AppConfirm>>()
 const root = ref<HTMLElement>(), version = ref(props.comment.version)
 const draft = useDraft(() => `${props.repository.id}:comment:${props.comment.id}:edit`, { body, version }, () => editing.value)
 editing.value = draft.restore() && props.comment.can_edit
-function closeMenu() { const menu = root.value?.querySelector('details.comment-menu'); if (menu) menu.removeAttribute('open') }
+function closeMenu(restoreFocus = false) {
+  const menu = root.value?.querySelector<HTMLDetailsElement>('details.comment-menu')
+  if (!menu) return
+  const wasOpen = menu.open
+  menu.open = false
+  if (restoreFocus && wasOpen) menu.querySelector<HTMLElement>('summary')?.focus()
+}
 function outside(event: Event) { if (!root.value?.querySelector('.comment-menu')?.contains(event.target as Node)) closeMenu() }
 onMounted(() => document.addEventListener('pointerdown', outside))
 onUnmounted(() => document.removeEventListener('pointerdown', outside))
@@ -103,9 +110,9 @@ async function startEdit() {
         ><span v-if="comment.pending" class="muted"> · 待提交</span
         ><span v-if="comment.pinned"> · 已置顶</span>
       </div>
-      <details class="comment-menu" @keydown.esc.stop.prevent="closeMenu">
-        <summary aria-label="评论操作">•••</summary>
-        <div @click="closeMenu">
+      <details class="comment-menu" @keydown.esc.stop.prevent="closeMenu(true)">
+        <summary aria-label="评论操作"><AppIcon name="dots" :size="16" /></summary>
+        <div @click="closeMenu(true)">
           <button
             v-if="comment.can_edit"
             @click="startEdit"

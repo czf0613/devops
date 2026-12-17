@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onUnmounted, ref, useId } from 'vue'
+import { onUnmounted, ref } from 'vue'
 import { api, ApiError, errorText } from '../api'
 import AppButton from './AppButton.vue'
+import AppInput from './AppInput.vue'
 const props = defineProps<{
   email: string
   purpose: 'login' | 'register' | 'change_email' | 'legacy_password' | 'admin_operation' | 'repository_operation'
@@ -10,8 +11,7 @@ const props = defineProps<{
 const code = defineModel<string>({ default: '' })
 const sending = defineModel<boolean>('sending', { default: false })
 const emit = defineEmits<{ sent: [message: string]; error: [message: string] }>()
-const id = useId(),
-  countdown = ref(0)
+const countdown = ref(0)
 let deadline = 0
 const timer = window.setInterval(() => {
   countdown.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
@@ -41,20 +41,18 @@ async function send() {
 }
 </script>
 <template>
-  <div class="form-field">
-    <label :for="id">邮箱验证码</label>
-    <div class="input-action">
-      <input
-        :id="id"
-        v-model.trim="code"
-        inputmode="numeric"
-        pattern="[0-9]{6}"
-        maxlength="6"
-        required
-        autocomplete="one-time-code"
-        placeholder="输入 6 位验证码"
-        :disabled="disabled"
-      />
+  <AppInput
+    v-model.trim="code"
+    label="邮箱验证码"
+    inputmode="numeric"
+    pattern="[0-9]{6}"
+    maxlength="6"
+    required
+    autocomplete="one-time-code"
+    placeholder="输入 6 位验证码"
+    :disabled="disabled"
+  >
+    <template #actions>
       <AppButton
         variant="secondary"
         :busy="sending"
@@ -63,6 +61,6 @@ async function send() {
       >
         {{ countdown > 0 ? `${countdown} 秒后重发` : '获取验证码' }}
       </AppButton>
-    </div>
-  </div>
+    </template>
+  </AppInput>
 </template>

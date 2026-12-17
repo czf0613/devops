@@ -12,6 +12,7 @@ import AppNotice from '../components/AppNotice.vue'
 import AppPanel from '../components/AppPanel.vue'
 import AppSelect from '../components/AppSelect.vue'
 import SessionList from '../components/SessionList.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
 
 const route = useRoute(),
   router = useRouter()
@@ -158,16 +159,18 @@ onMounted(load)
         <AppPanel title="全局角色">
           <p v-if="isAdmin"><AppBadge tone="blue">管理员</AppBadge> 管理员角色由部署人员维护。</p>
           <form @submit.prevent="saveRoles">
-            <label
+            <AppCheckbox
               v-for="role in roles.filter((item) => item.assignable)"
               :key="role.code"
+              v-model="selectedRoles"
+              :value="role.code"
               class="checkbox-label"
+              :disabled="busy"
             >
-              <input v-model="selectedRoles" type="checkbox" :value="role.code" :disabled="busy" />
               <span
                 >{{ role.name }}<small>{{ role.description }}</small></span
               >
-            </label>
+            </AppCheckbox>
             <AppButton type="submit" variant="secondary" :busy="busy">保存角色</AppButton>
           </form>
         </AppPanel>

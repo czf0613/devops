@@ -9,6 +9,8 @@ import AppSelect from './AppSelect.vue'
 import AppInput from './AppInput.vue'
 import AppNotice from './AppNotice.vue'
 import AppConfirm from './AppConfirm.vue'
+import AppIcon from './AppIcon.vue'
+import ItemStateIcon from './ItemStateIcon.vue'
 const props = defineProps<{ item: WorkItem; repository: Repository; nested?: boolean; id?: string }>()
 const emit = defineEmits<{ updated: [] }>()
 const adding = ref(false),
@@ -113,6 +115,12 @@ async function search() {
     if (current === searchSequence) searching.value = false
   }
 }
+function onSearchEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  event.stopPropagation()
+  void search()
+}
 watch([chosenRepo, kind, query], () => {
   searchSequence++
   searching.value = false
@@ -200,7 +208,7 @@ async function refreshChild(relation: Relation) {
           v-if="item.kind === 'issue'"
           :to="{ path: `${repositoryUrl(repository)}/issue/new`, query: { parent: item.id } }"
           class="text-button"
-          >＋ 创建子 Issue</RouterLink
+          ><AppIcon name="plus" :size="14" />创建子 Issue</RouterLink
         ><AppButton class="relation-toggle" variant="secondary" :aria-expanded="adding" :aria-controls="panelId" :disabled="busy" @click="toggle">{{ adding ? '关闭关联面板' : '关联已有记录' }}</AppButton>
       </div>
     </div>
@@ -224,11 +232,8 @@ async function refreshChild(relation: Relation) {
             :disabled="expanding[relation.id]"
             @click="expand(relation)"
           >
-            {{ expanded[relation.id] ? '▾' : '▸' }}</button
-          ><span :class="`item-state-dot ${relation.item.state}`">{{
-            relation.item.state === 'open' ? '◉' : '✓'
-          }}</span
-          ><RouterLink class="subissue-title" :to="relation.item.url"
+            <AppIcon :name="expanded[relation.id] ? 'down' : 'right'" :size="16" /></button
+          ><ItemStateIcon :state="relation.item.state" :class="`item-state-dot ${relation.item.state}`" /><RouterLink class="subissue-title" :to="relation.item.url"
             >{{ relation.item.title }}
             <span class="muted">#{{ relation.item.number }}</span></RouterLink
           >
@@ -239,14 +244,14 @@ async function refreshChild(relation: Relation) {
             aria-label="上移子 Issue"
             @click="reorder(index, -1)"
           >
-            ↑</button
+            <AppIcon name="up" :size="15" /></button
           ><button
             class="text-button"
             :disabled="index === children.length - 1 || busy"
             aria-label="下移子 Issue"
             @click="reorder(index, 1)"
           >
-            ↓</button
+            <AppIcon name="down" :size="15" /></button
           ><button class="text-button" @click="remove(relation)">解除</button>
         </div>
       </div>
@@ -282,7 +287,7 @@ async function refreshChild(relation: Relation) {
         >更多仓库</AppButton
       >
       <div class="relation-search">
-        <AppInput v-model="query" label="查找记录" placeholder="输入标题关键词" :disabled="busy" @keydown.enter.stop.prevent="search" /><AppButton
+        <AppInput v-model="query" label="查找记录" placeholder="输入标题关键词" :disabled="busy" @keydown.enter="onSearchEnter" /><AppButton
           variant="secondary"
           :busy="searching" :disabled="busy"
           @click="search"

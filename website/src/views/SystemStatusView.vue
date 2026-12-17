@@ -172,7 +172,7 @@ function uptimeText(seconds: number | null) {
         <small v-else>当前环境无法读取磁盘信息。</small>
       </article>
     </div>
-    <AppPanel title="磁盘占用" description="按文件系统统计；Git 仓库数据单独扫描，目录过大时显示下限。Registry 数据由 registry-gc 定期统计，Docker 镜像与容器日志计入系统盘占用。">
+    <AppPanel title="磁盘占用" description="按文件系统统计；Git 仓库数据单独扫描，目录过大时显示下限。Docker 镜像与容器日志计入系统盘占用。">
       <p v-if="!data.disks.length" class="empty-state">当前环境无法读取磁盘信息。</p>
       <div v-for="disk in data.disks" :key="disk.path" class="disk-row">
         <div class="disk-heading"><div><strong>{{ disk.label }}</strong><small class="path">{{ disk.path }}</small></div><span>{{ percentText(disk.usage_percent) }}</span></div>
@@ -186,7 +186,7 @@ function uptimeText(seconds: number | null) {
           <span>{{ item.bytes == null ? '不可用' : `${item.partial ? '至少 ' : ''}${byteText(item.bytes)}` }}</span>
         </div>
         <div v-if="data.registry" class="storage-row">
-          <div><strong>Docker Registry 数据</strong><small class="path">registry-gc 每 10 分钟统计{{ data.registry.measured_at ? ` · ${dateText(data.registry.measured_at)}` : '' }}</small></div>
+          <div><strong>Docker Registry 数据</strong><small class="path">每 10 分钟统计{{ data.registry.measured_at ? ` · ${dateText(data.registry.measured_at)}` : '' }}</small></div>
           <span>{{ byteText(data.registry.bytes) }}</span>
         </div>
       </div>
@@ -211,12 +211,12 @@ function uptimeText(seconds: number | null) {
 .metric-heading h2 { margin: 0; }
 .metric-note { color: var(--muted); font-size: 12px; text-align: right; }
 .metric-value { margin: 18px 0 4px; color: var(--text); font-size: 34px; font-weight: 650; letter-spacing: -0.04em; line-height: 1.1; }
-.metric-value.warning { color: #f5c26b; }
+.metric-value.warning { color: var(--warning); }
 .metric-value.critical { color: var(--red); }
 .metric-card small { display: block; margin-top: 10px; }
 .meter { height: 7px; margin: 16px 0 8px; overflow: hidden; border-radius: 999px; background: var(--input); }
 .meter > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.3s ease; }
-.meter > span.warning { background: #f5c26b; }
+.meter > span.warning { background: var(--warning); }
 .meter > span.critical { background: var(--red); }
 .disk-row { padding: 20px 0; border-bottom: 1px solid var(--line); }
 .disk-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; }

@@ -9,6 +9,7 @@ import AppNotice from './AppNotice.vue'
 import AppTextarea from './AppTextarea.vue'
 import Pager from './Pager.vue'
 import DraftStatus from './DraftStatus.vue'
+import AppIcon from './AppIcon.vue'
 import { useDraft } from '../drafts'
 const props = withDefaults(defineProps<{
   repository: Repository
@@ -242,7 +243,6 @@ async function viewed() {
         <button
           v-for="file in listing.files"
           :key="file.path"
-          :title="file.path"
           :disabled="posting"
           :class="{ active: selected === file.path }"
           @click="choose(file.path)"
@@ -251,7 +251,7 @@ async function viewed() {
           ><span
             :style="{ paddingLeft: `${Math.min(4, file.path.split('/').length - 1) * 8}px` }"
             >{{ file.path }}</span
-          ><span v-if="file.viewed">✓</span></button
+          ><AppIcon v-if="file.viewed" name="check" :size="14" /></button
         ><Pager
           v-if="listing.total > listing.page_size"
           :page="listing.page"
@@ -264,9 +264,9 @@ async function viewed() {
       <div class="diff-content">
         <div class="diff-file-heading">
           <button class="text-button" :aria-expanded="!folded" @click="folded = !folded">
-            {{ folded ? '▸' : '▾' }} {{ selected || '没有文件变更' }}</button
+            <AppIcon :name="folded ? 'right' : 'down'" :size="16" />{{ selected || '没有文件变更' }}</button
           ><AppButton v-if="number" variant="secondary" :disabled="loading || !!error" @click="viewed">{{
-            listing.files.find((f) => f.path === selected)?.viewed ? '✓ 已查看' : '标记已查看'
+            listing.files.find((f) => f.path === selected)?.viewed ? '已查看' : '标记已查看'
           }}</AppButton>
         </div>
         <AppNotice v-if="error" tone="error">{{ error }}</AppNotice>

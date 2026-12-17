@@ -79,16 +79,16 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .clone-menu { position: relative; }
-.clone-popup { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: min(420px, calc(100vw - 48px)); border: 1px solid var(--line); background: #101c2b; box-shadow: 0 12px 32px #0006; border-radius: 10px; overflow: hidden; }
+.clone-popup { position: absolute; right: 0; top: calc(100% + 8px); z-index: var(--z-popover); width: min(420px, calc(100vw - 48px)); border: 1px solid var(--line); background: var(--surface-raised); box-shadow: 0 12px 32px var(--overlay-card); border-radius: 10px; overflow: hidden; }
 .clone-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
 .clone-heading strong { display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .clone-heading strong .app-icon { color: var(--muted); }
 .clone-close { min-height: 28px; width: 28px; padding: 4px; }
 .clone-body { padding: 14px 16px 16px; }
-.clone-label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.clone-label { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .copy-feedback { color: var(--accent); }
 .clone-address { display: flex; align-items: stretch; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--input); }
 .clone-address code { flex: 1; min-width: 0; padding: 11px 12px; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; user-select: all; }
 .clone-copy { flex: 0 0 42px; min-height: 40px; padding: 8px; border: 0; border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; }
-.clone-error { margin: 10px 0 0; color: #ffb4bc; font-size: 12px; line-height: 1.6; }
+.clone-error { margin: 10px 0 0; color: var(--danger-text); font-size: 12px; line-height: 1.6; }
 </style>

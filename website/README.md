@@ -18,6 +18,7 @@ pnpm --dir website dev
 ```sh
 pnpm --dir website type-check
 pnpm --dir website test
+pnpm --dir website run check:ui
 pnpm --dir website build
 pnpm --dir website preview
 ```
@@ -64,16 +65,19 @@ pnpm --dir website preview
 
 ## 组件约定
 
-全站使用 `src/style.css` 中的深色变量，不提供主题切换。通用基础组件在 `src/components/`：
+全站只有深色主题，不提供主题切换；颜色、间距、圆角、字号、控件高度与层级 token 统一定义在 `src/style.css` 的 `:root`，业务组件只引用 `var(--*)`。原生下拉、日期、颜色选择与 checkbox 外观不得出现在业务页：分别使用 `AppSelect`、`AppDatePicker`、预设色板 + 十六进制输入、`AppCheckbox`。图标统一用 `AppIcon`，不用字符冒充。`pnpm --dir website run check:ui` 是 UI 静态门禁（仅 `style.css` 主题定义与 `GuideView` 的 GitHub Desktop 示意图在白名单内）。通用基础组件在 `src/components/`：
 
 | 组件 | 约定 |
 |---|---|
 | `AppButton` | 默认 `type="button"`；提交必须显式 `type="submit"`；复用 busy / disabled 和 danger 变体 |
 | `AppInput` / `AppTextarea` | 标签、提示和 v-model，输入属性传到原生控件；AppInput 的 actions 插槽与输入框在同一行对齐 |
-| `AppSelect` | 受控单选；弹层挂到 body，支持键盘、ARIA 和焦点，不被表格裁剪；`compact` 用文字按钮，`searchable` 在弹层内搜索选项；actions 插槽与下拉控件对齐 |
+| `AppSelect` | 受控单选；弹层挂到 body，支持键盘、ARIA 和焦点，不被表格裁剪；常规面板与触发器同宽、左缘对齐；`compact` 用文字按钮，`searchable` 在弹层内搜索选项（紧凑筛选器按对话框语义允许更宽，是 CTL-04 唯一例外）；actions 插槽与下拉控件对齐 |
+| `AppCheckbox` | 原生 checkbox 语义（隐藏原生输入 + 自绘勾选框），支持布尔 / 数组 v-model、indeterminate 与 required；业务页不再用 `appearance` 改原生 checkbox |
+| `AppDatePicker` | 自研日期选择：按钮触发器 + Teleport 日历弹层，支持方向键 / PageUp / PageDown / Home / End、Esc 关闭并还原焦点、清除与今天；不使用原生 `<input type="date">` |
 | `AppSwitch` | `role=switch`、明确标签、键盘操作，checked 由已保存的服务端状态驱动 |
-| `AppConfirm` | `ask(message, title)` 返回布尔值；默认焦点取消，结束恢复焦点 |
+| `AppConfirm` | `ask(message, title)` 返回布尔值；`role="alertdialog"`、默认焦点取消、打开时锁定背景滚动、结束恢复焦点 |
 | `AppPanel` / `AppBadge` | 面板边距、状态统一 |
+| `AppIcon` / `ItemStateIcon` | 统一 SVG 图标集与状态图标；装饰图标 `aria-hidden`，需要语义时传 `label` |
 | `AppNotice` | 成功提示默认 5 秒消失，支持手动关闭；v-model 同步清空消息，重复操作可重新显示。错误 / 信息常驻，持续状态用 duration=0。placement 默认 inline，适合页面错误 / 状态；复制等短反馈用 floating，共享固定浮层并堆叠，不占页面空间、不改变滚动或抢焦点 |
 | `EmailCodeField` | 共享验证码请求和服务端重发倒计时，不在页面重复实现限流 |
 | `SessionList` / `Pager` | 可聚焦滚动区域、分页后回顶部、当前设备标识和退出确认 |
@@ -81,7 +85,7 @@ pnpm --dir website preview
 
 ## 仓库详情的产品约定
 
-- 仓库列表使用条目布局；名称可换行，简介最多两行并保留完整 title。右侧 `RepositoryActivity` 独立加载近 12 周提交趋势，窄屏放到条目下方。图表按 UTC 周一分桶，统计所有分支可达的唯一提交；达到后端读取上限时显示“至少”，失败显示“暂不可用”，不以假数据补齐。
+- 仓库列表使用条目布局；名称可换行，简介最多两行，长简介通过“展开简介”查看全文（不使用原生 `title`）。右侧 `RepositoryActivity` 独立加载近 12 周提交趋势，窄屏放到条目下方。图表按 UTC 周一分桶，统计所有分支可达的唯一提交；达到后端读取上限时显示“至少”，失败显示“暂不可用”，不以假数据补齐；统计口径放在可访问名称与 SVG `<title>`，不在图表容器上用原生 `title`。
 - 第一个标签 Code 是默认入口；Issue / PR / Settings 都有独立路径，Settings 收纳连接仓库、简介、成员、协作目录和生命周期。`ref` / `path` / `page` query 记录代码位置；标签、后退和刷新保留分支与路径，异步请求带代次防止旧结果覆盖。
 - `RepositoryCode` 使用 branches / contents API，分支名允许斜杠；目录每页 200 项，文本预览上限 1 MiB。目录列表下展示当前目录 README；按大小写不敏感的 README.md / README.markdown / README.mdown / README 顺序选择，分页不影响选择，符号链接不作为 README。不执行文件 HTML，符号链接只显示目标文本，子模块显示引用但不跟随外部仓库。LFS 指针显示原大小与需会话鉴权的下载入口。
 - `RepositoryProtection` 只为拥有者显示 main / 推送保护开关，保存失败显示错误并保留旧值。Code 显示当前保护徽标；归档仍覆盖所有 Git / LFS 写入权限。
@@ -109,7 +113,7 @@ Git 客户端授权只显示最近 100 条未撤销记录，撤销成功后立�
 
 | 文件 | 覆盖 |
 |---|---|
-| `tests/components.test.ts` | 下拉键盘 / 鼠标、弹层位置、全局角色导航和工作台二级菜单 |
+| `tests/components.test.ts` | 下拉键盘 / 鼠标与面板几何、checkbox、日期选择器、全局角色导航和工作台二级菜单 |
 | `tests/ci.test.ts` | CI 设置权限、工作流与分支选择、SHA 检查与账号切换隔离、日志转义 |
 | `tests/password-flows.test.ts` | 本人专用验证码、管理员仅清除密码 |
 | `tests/session-list.test.ts` | 退出后移除、末页回退、刷新失败时不恢复已退出设备、管理员全部退出及当前设备退出 |
@@ -120,6 +124,8 @@ Git 客户端授权只显示最近 100 条未撤销记录，撤销成功后立�
 | `tests/repository-clone-menu.test.ts` | 克隆面板关闭 / 焦点恢复、完整地址复制、反馈清理及复制失败 |
 | `tests/system.test.ts` | 管理员服务器状态指标、数据目录、刷新失败保留旧快照 |
 | `tests/build-config.test.ts` | 生产构建显式禁用 source map |
+
+UI 静态门禁覆盖：原生 select / date / color、原生输入框绕过原子组件、硬编码颜色、`z-index` 裸值、`appearance`、小于 12px 的字号、组件 margin、字符图标和开发期文案泄漏。动态交互与浏览器行为仍以 Vitest 和桌面浏览器实测为准。
 
 聚焦测试示例：
 
@@ -144,6 +150,8 @@ make -C . website-deploy DEPLOY_HOST=devops
 `IssueListView` 共用列表 / 筛选 / 批量操作；`NewItemView` 共用 Markdown / 表单模板与元数据；`ItemDetailView` 展示讨论、关联、审阅及合并。`DiffViewer` 按文件读取补丁，维护文件分页、查看标记和稳定行锚点；行评论提交显示中的 base / head，分支改变由服务端拒绝旧版本。
 
 `router/navigation.ts` 区分页面导航与当前页面状态更新：筛选和差异文件切换保留滚动位置，浏览器后退恢复已保存位置，锚点由内容组件加载完成后定位。同一 PR 的讨论 / 提交 / 文件变更 / 检查复用详情与已打开编辑器；不同记录、新建表单的父项或来源改变时重新初始化。差异加载期间保留原区域高度；本地点击行号更新链接但不将已可见行滚到页顶。通知标题、未读 / 全部及全部已读操作位于同一行。
+
+Issue / PR 详情页是有界工作台（`.main-workbench` → `.item-workbench`）：仓库页头、条目操作栏与 PR 标签常驻，讨论主栏与右侧信息栏各自纵向滚动；视口过窄或过矮时回退为文档单滚动 + sticky 页头，主内容与信息栏都能滚到末项。刷新或轮询失败保留最后成功快照，不以错误页替换旧内容。
 
 局部页面状态更新不重复请求 `/me`，业务 API 继续逐次鉴权。切换页面时，会话查询遇到网络错误或 5xx 会保留当前页面并提供重试；首次载入先确认会话再挂载业务内容，只有明确的 401 才跳到登录。已退出登录时直接进入登录页；不会以旧的页面状态替代服务端权限检查。
 

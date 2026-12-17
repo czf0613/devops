@@ -6,6 +6,7 @@ import type { MemberCandidate, MemberSettings, Repository, RepositoryMember } fr
 import { repositoryUrl } from '../repositories'
 import AppBadge from '../components/AppBadge.vue'
 import AppButton from '../components/AppButton.vue'
+import AppIcon from '../components/AppIcon.vue'
 import AppConfirm from '../components/AppConfirm.vue'
 import AppInput from '../components/AppInput.vue'
 import AppNotice from '../components/AppNotice.vue'
@@ -201,7 +202,7 @@ onMounted(async () => {
           aria-controls="add-repository-member"
           @click="adding = !adding"
         >
-          {{ adding ? '收起添加成员' : '＋ 添加成员' }}
+          <AppIcon v-if="!adding" name="plus" :size="14" />{{ adding ? '收起添加成员' : '添加成员' }}
         </AppButton>
       </template>
       <div
@@ -358,7 +359,7 @@ onMounted(async () => {
   display: block;
   margin-bottom: 8px;
   font-size: 12px;
-  color: #c4d1e3;
+  color: var(--label);
 }
 .repo-clone-row {
   display: flex;

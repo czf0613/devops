@@ -142,6 +142,7 @@ async function copy(value: string) {
   </div>
 </template>
 <style scoped>
+/* 下方 GitHub Desktop 示意图固定使用明色界面配色，便于对照官方设置窗口；这是有意例外，不参与全局主题。 */
 .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
 .guide-grid > .panel { min-width: 0; margin-bottom: 0; }
 .registry-guide { grid-column: 1 / -1; }

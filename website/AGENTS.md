@@ -24,3 +24,13 @@
 
 - Vite 构建必须显式禁用 source map（`build.sourcemap: false`），生产产物不得包含 `.map` 文件或 `sourceMappingURL`；不要按 mode 放开构建映射。
 - Issue / PR Markdown 使用独立讨论渲染器，引用解析只能来自当前 ACL 下的 API 结果；不在代码、转义内容或已有链接内重复替换。审阅草稿、未发表附件不能暴露给其他成员。Issue 移交后的原正文引用需保持原仓库上下文。
+
+## UI 治理规则（2026-12-17）
+
+- 业务页控件统一走 `AppButton` / `AppInput` / `AppTextarea` / `AppSelect` / `AppCheckbox` / `AppDatePicker` / `AppSwitch` / `AppConfirm`；不写原生 `<select>`、`<input type="date|color">`、手写 checkbox 外观或 `appearance` 覆写。颜色/层级只引用 `style.css` 的 token（主题定义与 `GuideView` 的 GitHub Desktop 示意图是仅有的两项例外）。
+- 图标统一用 `AppIcon` / `ItemStateIcon`，不用 `+ × ✓ ↑ ↓ ⋯` 等字符冒充；长文本/截断文本不用原生 `title`，全文通过展开、详情或复制入口提供（折叠侧栏的短标签与时间戳摘要除外）。
+- `AppSelect` 常规面板与触发器同宽、同侧对齐；`searchable` 紧凑筛选器按对话框语义弹层，是唯一宽度例外。`AppDatePicker`、弹层关闭焦点归还、组合态 Enter 守卫（`isComposing || keyCode === 229`）按通用契约保持。
+- Issue / PR 详情页使用有界工作台壳（`.main-workbench` / `.item-workbench`）：页面级操作栏与信息栏常驻，主栏与信息栏各自滚动；窄/矮视口回退文档单滚动 + sticky 页头，不能再叠固定定位补丁。
+- 后台刷新（轮询、窗口回焦、同一查询重取）失败保留最后成功快照；整块 loading/skeleton 只用于首次加载或明确切换上下文；刷新不得先清空列表或重置草稿、选中项、筛选与分页。
+- 界面文案不写 mock、测试数据、一期/二期、待真机验收、内部 worker 名等开发或部署期事实；重复标题/复述字段的副标题先删。
+- 交付前运行 `pnpm --dir website run check:ui`（静态门禁）、相关 Vitest 与 `pnpm --dir website build`；不要用 jsdom 替代桌面 Safari 的布局/焦点验收。新发现的 UI 缺陷按主题补进本规则与对应测试，不新增无原因 disable。
