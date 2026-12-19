@@ -5,6 +5,7 @@
 - 明确命令是只读、创建隔离本地资源，还是写远端。`publish --prepare-only` 仍会上传并切换，不能标成演练模式。
 - `deploy.sh` 只转发参数，`deploy.py` 只处理 kdevops。保留组件选择、先本机构建再 `docker save` / `ssh` / `docker load`、两端 image ID 核对、健康检查与真正无发布副作用的 `--dry-run`。
 - 发布默认只构建 `linux/amd64`；官方 `registry:3.1.2` 先按 digest 校验本地副本再传输，不能改为在服务器上 `docker pull`。Compose 由仓库版本生成，不再就地改写远端旧文件；保留 Gateway 的 TCP 443 与 UDP 443 映射，未知结构必须拒绝。
+- 本机构建中访问 registry 的 Docker CLI（`docker buildx build`、`docker pull`）统一经 `docker_environment()` 注入从环境 / 系统代理发现的 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`；`docker image inspect` / `docker tag` / `docker save` 等本地命令不注入代理。不得硬编码代理地址或凭据，不写进镜像 / Dockerfile / 日志，不向构建传 proxy `--build-arg`，不修改服务器 Docker daemon。仅支持 HTTP CONNECT，`NO_PROXY` 必须覆盖 loopback、内网与私有 registry。
 - 本地集成必须使用原生架构镜像，拒绝误用异构旧镜像。HTTP/3 探针验证 TLS 和 h3 ALPN，不得关闭证书校验或回退 TCP 后宣称通过。
 - 后端发布先执行 `alembic upgrade head`，再初始化 / 更新运行时配置；数据库是托管 RDS，升级依赖 RDS 快照，脚本不再本地 `pg_dump`。失败不自动回滚、降级、清理数据或触发未选中容器重启。
 - `deploy_website.py` 的服务器部分仅依赖 Python 3.12+ 标准库；不能引入服务器 Node.js、pnpm 或额外 pip 依赖。

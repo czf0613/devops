@@ -25,11 +25,13 @@ make -C . setup
 
 ## kdevops 部署
 
-目标是 `ssh kdevops`（Debian 13 x64）上的 `/dockerdata/devops/deploy`。服务器访问不到 Docker Hub，所以所有镜像都在本机按 `linux/amd64` 构建，用 `docker save` → `gzip` → SSH → `docker load` 传输，再按 image ID 双向核对；整个过程不使用远端 registry，也不执行 `docker push` / `docker pull`。
+目标是 `ssh kdevops`（Debian 13 x64）上的 `/dockerdata/devops/deploy`。服务器访问不到 Docker Hub，所以所有镜像都在本机按 `linux/amd64` 构建（本机构建阶段可拉取基础镜像），用 `docker save` → `gzip` → SSH → `docker load` 传输，再按 image ID 双向核对；服务器只接收归档并 `docker load`，不使用远端 registry，也不在服务器执行 `docker push` / `docker pull`。
 
 连接信息在本地 `deploy.env`（git 忽略，模板见 `deploy.env.example`）：阿里云 RDS PostgreSQL、Tair（Redis 7.0 兼容，默认 DB 0）和 SMTP。`scripts/deploy.py` 每次把它写成远端 0600 的 `.env.deploy`，并补上 server / gateway 两个镜像标签，所以 `compose.deploy.yaml` 里没有数据库容器，只有 server / worker / registry / registry-gc / gateway。
 
 本机需要 uv / Python 3.14、Docker Buildx（支持 `linux/amd64` 模拟构建）、Git、SSH；发布 website 还需要 Node.js / pnpm。
+
+本机构建中需要访问 registry 的 Docker CLI 子进程（`docker buildx build`、`docker pull`）由 `scripts/deploy.py` 的 `docker_environment()` 注入代理：从当前环境或操作系统代理设置（macOS / Windows 可自动发现系统代理）读取 HTTP 代理，为子进程设置 `HTTP_PROXY`、`HTTPS_PROXY` 和合并后的 `NO_PROXY`。`docker image inspect`、`docker tag`、`docker save` 等只访问本地 Docker 状态的命令不注入代理环境。代理只存在于本地子进程环境，不写入镜像、日志或仓库；仅支持 HTTP CONNECT，只有 SOCKS 端口时需把 `HTTP_PROXY` / `HTTPS_PROXY` 指向 HTTP 代理端口（`http://<PROXY_HOST>:<PORT>`）。`NO_PROXY` 自动包含 loopback、内网网段和 Docker Desktop 内部地址；远端 SSH 与服务器 Docker daemon 不做代理改动，也不向构建传 proxy `--build-arg`。
 
 ```sh
 ./deploy.sh all                 # 首次部署或完整更新
@@ -42,7 +44,7 @@ make -C . setup
 
 `deploy.sh` 只负责定位目录并转发参数，逻辑在 `scripts/deploy.py`：
 
-1. 本机按 `linux/amd64` 构建 server / gateway，标签为 `devops.kevinc.ltd/core/devops[-gateway]:<短提交>[-dirty]-<UTC时间>`；同时按 digest 拉取官方 `registry:3.1.2` 再打成本地标签，供 registry 服务使用。
+1. 本机按 `linux/amd64` 构建 server / gateway，标签为 `devops.kevinc.ltd/core/devops[-gateway]:<短提交>[-dirty]-<UTC时间>`；Gateway 构建使用 `--pull` 拉取最新的 `nginx:alpine` 基础镜像；同时按 digest 拉取官方 `registry:3.1.2` 再打成本地标签，供 registry 服务使用。
 2. 一次 `docker save` 流经 SSH 交给服务器 `docker load`，逐个核对两端 image ID；任何不一致立即停止。
 3. 建立 `/dockerdata/devops/{deploy,git-repos,registry}` 与 `/dockerdata/gateway/{cer,website}`，`git-repos` 归 UID 101；写入 `.env.deploy`、`compose.deploy.yaml` 和 `registry/` 配置。
 4. server 组件先执行 `alembic upgrade head`，再 `config_cli init` 与 `config_cli set`（生产配置：`ALLOWED_ORIGINS=https://devops.kevinc.ltd`、关闭注册、开启 Git OAuth 与 Registry、写入 SMTP），最后按 `ADMIN_EMAIL` 创建或补授管理员。
@@ -134,9 +136,18 @@ make -C . setup
 docker buildx build --load -t devops.kevinc.ltd/core/devops:latest server
 pnpm --dir website build
 python3 scripts/deploy_cli.py build
-docker buildx build --load -t devops.kevinc.ltd/core/devops-gateway:latest -f gateway/Dockerfile .
+docker buildx build --pull --load -t devops.kevinc.ltd/core/devops-gateway:latest -f gateway/Dockerfile .
 uv run --project server python scripts/verify_git_gateway.py
 ```
+
+手工执行上述 Docker 命令时，如果当前 shell 没有代理环境变量，先临时设置（不要写进仓库或 Dockerfile）：
+
+```sh
+export HTTP_PROXY=http://<PROXY_HOST>:<PORT> HTTPS_PROXY=http://<PROXY_HOST>:<PORT>
+export NO_PROXY=localhost,127.0.0.1,::1,.local,.internal
+```
+
+通过 `./deploy.sh` 构建时脚本会自动发现并注入代理，无需重复设置。
 
 上述本地构建默认使用 Docker 的原生架构（不要设置指向异构平台的 `DOCKER_DEFAULT_PLATFORM`）；脚本会在启动前确认两份镜像与本机 Docker 架构一致，ARM Mac 使用 arm64，避免误用遗留 amd64 镜像。`--load` 用于单架构本地验收，双架构发布使用前文 `--push`。
 

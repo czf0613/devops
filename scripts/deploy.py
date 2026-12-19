@@ -14,6 +14,8 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import getproxies
 
 DEVOPS = Path(__file__).resolve().parents[1]
 HOST = os.environ.get("DEVOPS_DEPLOY_HOST", "kdevops")
@@ -44,6 +46,19 @@ COMPONENTS = ("server", "gateway", "registry", "cli", "runner", "website")
 # otherwise never reclaimed because every release gets a unique tag.
 KEEP_IMAGE_VERSIONS = 2
 RELEASE_TAG = re.compile(r"[0-9a-f]{7,40}(?:-dirty)?-(\d{8}T\d{6}Z)")
+NO_PROXY_DEFAULTS = (
+    "localhost",
+    "127.0.0.1",
+    "::1",
+    ".local",
+    ".internal",
+    "docker.internal",
+    "hubproxy.docker.internal",
+    "host.docker.internal",
+    "10.0.0.0/8",
+    "172.16.0.0/12",
+    "192.168.0.0/16",
+)
 
 ADMIN_SEED = r"""
 import os
@@ -81,7 +96,59 @@ class DeploymentError(Exception):
     pass
 
 
-def run(*args, capture=False, input=None, cwd=None):
+def docker_environment():
+    """Discover an HTTP CONNECT proxy for local Docker CLI processes.
+
+    macOS / Windows system proxies are visible to Docker Desktop, but not to
+    shell environments or buildx plugin processes. Read them (or the standard
+    environment variables) and pass them only to local Docker subprocesses.
+    Never print or persist the proxy URL.
+    """
+    env = os.environ.copy()
+    proxies = getproxies()
+    http_proxy = proxies.get("http") or proxies.get("all") or proxies.get("https")
+    https_proxy = proxies.get("https") or proxies.get("all") or proxies.get("http")
+    for value in (http_proxy, https_proxy):
+        if value and urlsplit(value).scheme not in {"http", "https"}:
+            raise DeploymentError(
+                "Docker CLI 只支持 HTTP CONNECT 代理；请将 HTTP_PROXY / HTTPS_PROXY "
+                "设置为 HTTP 代理端口，而不是 SOCKS 端口"
+            )
+    if not http_proxy and not https_proxy and proxies.get("socks"):
+        raise DeploymentError(
+            "仅发现 SOCKS 代理；Docker CLI 需要 HTTP CONNECT 代理，"
+            "请将 HTTP_PROXY / HTTPS_PROXY 设置为 HTTP 代理端口"
+        )
+    for name in (
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ):
+        env.pop(name, None)
+    if http_proxy:
+        env["HTTP_PROXY"] = env["http_proxy"] = http_proxy
+    if https_proxy:
+        env["HTTPS_PROXY"] = env["https_proxy"] = https_proxy
+    existing = []
+    for raw in (env.get("NO_PROXY", ""), env.get("no_proxy", "")):
+        for item in raw.split(","):
+            item = item.strip()
+            if item and item not in existing:
+                existing.append(item)
+    if "*" in existing:
+        no_proxy = "*"
+    else:
+        no_proxy = ",".join(
+            [*existing, *(item for item in NO_PROXY_DEFAULTS if item not in existing)]
+        )
+    env["NO_PROXY"] = env["no_proxy"] = no_proxy
+    return env
+
+
+def run(*args, capture=False, input=None, cwd=None, env=None):
     printable = [str(arg) for arg in args]
     if len(printable) > 1 and printable[1:3] == ["save", "-"]:
         printable = printable[:2] + ["<images>"]
@@ -93,6 +160,7 @@ def run(*args, capture=False, input=None, cwd=None):
         capture_output=capture,
         input=input,
         cwd=cwd,
+        env=env,
     ).stdout
 
 
@@ -171,6 +239,7 @@ def build_images(release, names):
             "docker",
             "buildx",
             "build",
+            *(["--pull"] if name == "gateway" else []),
             "--platform",
             PLATFORM,
             "--load",
@@ -179,6 +248,7 @@ def build_images(release, names):
             "-f",
             str(DEVOPS / name / "Dockerfile"),
             str(context),
+            env=docker_environment(),
         )
         local[name] = {"tag": image, "id": image_id(image)}
     return local
@@ -197,7 +267,14 @@ def fetch_distribution():
                 return {"tag": DISTRIBUTION_TAG, "id": expected}
         except subprocess.CalledProcessError:
             pass
-        run("docker", "pull", "--platform", PLATFORM, reference)
+        run(
+            "docker",
+            "pull",
+            "--platform",
+            PLATFORM,
+            reference,
+            env=docker_environment(),
+        )
         run("docker", "tag", reference, DISTRIBUTION_TAG)
     actual = image_id(DISTRIBUTION_TAG)
     if actual != expected:

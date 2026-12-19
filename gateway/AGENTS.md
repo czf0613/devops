@@ -3,6 +3,7 @@
 继承 [DevOps AGENTS.md](../AGENTS.md)。本目录处理 HTTPS、OAuth 代理、Git Smart HTTP 和 GCM 配置；部署方法见 [README.md](README.md)。
 
 - Dockerfile 仅提供 Nginx、Git、fcgiwrap 和进程监督，不安装 Node.js、不构建网站、不 COPY dist。
+- Gateway 基础镜像使用 `nginx:alpine` 跟踪最新 mainline，不固定补丁版本；发布与手工构建必须传 `--pull`。Dockerfile 必须拒绝低于 1.31.9 的 Nginx（nginx2root 漏洞），继续检查 `--with-http_v3_module`，并按基础镜像实际版本编译 Brotli。
 - 保留定制主配置的 Brotli 模块加载，不让基础镜像默认站点重新开放额外入口。
 - 网站父目录只读挂载；首页从 current 获取，assets 从共享父目录获取。资源不存在返回 404，不能回退 HTML 假装 JS 加载成功。
 - `/assets/` 与 `/res/` 使用一年 `immutable` 缓存（文件名含内容哈希或版本号，旧 release 的 assets 保留）；SPA 入口、健康检查和 API 保持 `no-store`。HTTP 80 只允许 301 到 `https://devops.kevinc.ltd`，唯一例外是 HTTP-01 的 `/.well-known/acme-challenge/` 只读目录（仅 GET / HEAD、不列目录），不要扩大成其它内容入口或证书旁路。

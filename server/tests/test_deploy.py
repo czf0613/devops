@@ -56,11 +56,89 @@ def test_compose_uses_transferred_images_and_managed_services():
     assert "443:443" not in COMPOSE
 
 
-def test_gateway_image_is_pinned_to_the_patched_nginx_release():
+def test_gateway_image_tracks_latest_nginx_and_pulls_it_on_build(monkeypatch):
     dockerfile = (ROOT / "gateway" / "Dockerfile").read_text()
-    assert dockerfile.count("FROM nginx:1.31.9-alpine") == 2
-    assert "nginx version: nginx/1.31.9" in dockerfile
-    assert "FROM nginx:1.31-alpine" not in dockerfile
+    assert dockerfile.count("FROM nginx:alpine") == 2
+    assert "FROM nginx:1.31" not in dockerfile
+    assert "nginx version: nginx/1.31.9" not in dockerfile
+    # Keep a minimum-version guard instead of pinning the patch release, so a
+    # stale local image or mirror cannot reintroduce the nginx2root CVEs.
+    assert "$3 >= 9" in dockerfile
+
+    calls = []
+    monkeypatch.setattr(deploy, "getproxies", lambda: {"https": "http://proxy.invalid:7890"})
+
+    def fake_run(*args, **kwargs):
+        calls.append((args, kwargs))
+        return ""
+
+    monkeypatch.setattr(deploy, "run", fake_run)
+    monkeypatch.setattr(deploy, "image_id", lambda image: "sha256:" + "0" * 64)
+    deploy.build_images("test", ["gateway"])
+    assert len(calls) == 1
+    command, options = calls[0]
+    assert command[:3] == ("docker", "buildx", "build")
+    assert "--pull" in command
+    assert options["env"]["HTTPS_PROXY"] == "http://proxy.invalid:7890"
+
+
+def test_docker_environment_discovers_http_proxy_and_merges_no_proxy(monkeypatch):
+    for name in (
+        "HTTP_PROXY",
+        "http_proxy",
+        "HTTPS_PROXY",
+        "https_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+        "no_proxy",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("NO_PROXY", "internal.example")
+    monkeypatch.setattr(
+        deploy,
+        "getproxies",
+        lambda: {
+            "http": "http://proxy.invalid:7890",
+            "https": "http://proxy.invalid:7890",
+            "socks": "socks5://socks.invalid:1080",
+        },
+    )
+    env = deploy.docker_environment()
+    assert env["HTTP_PROXY"] == env["http_proxy"] == "http://proxy.invalid:7890"
+    assert env["HTTPS_PROXY"] == env["https_proxy"] == "http://proxy.invalid:7890"
+    assert "ALL_PROXY" not in env and "all_proxy" not in env
+    no_proxy = env["NO_PROXY"].split(",")
+    assert env["no_proxy"] == env["NO_PROXY"]
+    assert "internal.example" in no_proxy
+    assert "localhost" in no_proxy and "127.0.0.1" in no_proxy
+    assert "10.0.0.0/8" in no_proxy
+
+
+def test_docker_environment_rejects_socks_only_proxy(monkeypatch):
+    monkeypatch.setattr(deploy, "getproxies", lambda: {"socks": "socks5://proxy.invalid:1080"})
+    with pytest.raises(deploy.DeploymentError, match="HTTP CONNECT"):
+        deploy.docker_environment()
+
+
+def test_only_network_docker_commands_receive_proxy_environment(monkeypatch):
+    calls = []
+
+    def fake_run(*args, **kwargs):
+        calls.append((args, kwargs))
+        return "" if not args[1:3] == ("image", "inspect") else "sha256:" + "0" * 64
+
+    monkeypatch.setattr(deploy, "run", fake_run)
+    monkeypatch.setattr(deploy, "getproxies", lambda: {"https": "http://proxy.invalid:7890"})
+    deploy.build_images("test", ["gateway"])
+    command, options = calls[0]
+    assert command[:3] == ("docker", "buildx", "build")
+    assert "--pull" in command
+    assert options["env"]["HTTPS_PROXY"] == "http://proxy.invalid:7890"
+    assert options["env"]["HTTP_PROXY"] == "http://proxy.invalid:7890"
+
+    command, options = calls[1]
+    assert command[:3] == ("docker", "image", "inspect")
+    assert options.get("env") is None
 
 
 def test_gateway_config_matches_the_new_domain_and_certificates():
@@ -176,6 +254,7 @@ def test_clean_worktree_passes_and_dirty_override_keeps_the_marker(monkeypatch):
 
 def test_transfer_verification_rejects_a_mismatched_remote_image(monkeypatch):
     entry = {"server": {"tag": "devops.kevinc.ltd/core/devops:test", "id": "sha256:" + "a" * 64}}
+    popen_calls = []
 
     class Process:
         def __init__(self, *args, **kwargs):
@@ -188,12 +267,16 @@ def test_transfer_verification_rejects_a_mismatched_remote_image(monkeypatch):
         def wait(self):
             return 0
 
-    monkeypatch.setattr(
-        deploy.subprocess, "Popen", lambda *args, **kwargs: Process(*args, **kwargs)
-    )
+    def fake_popen(*args, **kwargs):
+        popen_calls.append((args, kwargs))
+        return Process()
+
+    monkeypatch.setattr(deploy.subprocess, "Popen", fake_popen)
     monkeypatch.setattr(deploy, "ssh", lambda *args, **kwargs: "sha256:" + "b" * 64)
     with pytest.raises(deploy.DeploymentError, match="differs after transfer"):
         deploy.transfer(entry)
+    assert popen_calls[0][0][0][0] == "docker" and popen_calls[0][0][0][1] == "save"
+    assert "env" not in popen_calls[0][1]
 
 
 SERVER = "devops.kevinc.ltd/core/devops"
